@@ -337,6 +337,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 9px; }
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 9px; padding: 12px 15px 12px 11px; border: 1px solid rgba(199,243,107,.42); border-radius: 7px; background: var(--pine); color: #f6f3ec; box-shadow: var(--shadow-deep); font-size: 11px; animation: toast-in .28s var(--ease-out) both; }
+
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--parchment); }
+.auth-card { width: min(100%, 400px); padding: 32px 28px; border-radius: 10px; background: var(--paper); box-shadow: 0 25px 80px rgba(9, 35, 30, .12); }
+.auth-card .brand-lockup { color: var(--pine); margin-bottom: 22px; }
+.auth-card form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.auth-card label { display: flex; flex-direction: column; gap: 7px; color: var(--ink-muted); font: 10px "IBM Plex Mono", monospace; letter-spacing: .04em; }
+.auth-card input { min-height: 40px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; outline: 0; background: #fbfaf6; color: var(--pine); font: 12px "Manrope", system-ui, sans-serif; letter-spacing: 0; }
+.auth-card input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(79,127,146,.1); }
+.auth-card .button { width: 100%; margin-top: 4px; }
+.auth-card .button:disabled { opacity: .6; cursor: not-allowed; }
+.auth-error { margin: 0; color: #b4473a; font-size: 12px; }
+.auth-notice { margin: 0; color: var(--blue); font-size: 12px; }
 .toast span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; background: var(--lime); color: var(--pine); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 
