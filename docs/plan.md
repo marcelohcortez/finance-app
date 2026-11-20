@@ -1,5 +1,80 @@
 # Finance Tracker App - Complete Plan
 
+## Implementation Status (as of 2026-11-20)
+
+This section is the source of truth for what's actually built vs. what this
+document merely plans. Update it whenever real progress is made — don't let
+it drift the way the old `SUPABASE_SETUP.md` did.
+
+### Done
+
+- **Version control**: git repo initialized at the project root (there was
+  none before). Current state committed.
+- **Database schema**: SQL migrations for `accounts`, `categories`,
+  `transactions`, `bills`, `investments`, `strategy_profiles`, and
+  `financial_tips` live in `finance-app-web/supabase/migrations/`, each with
+  row-level security scoped to `auth.uid()`. A trigger seeds default
+  categories for every new user. **Not yet run against a real project** —
+  see "Blocked / needs Marcelo" below.
+- **Supabase client**: `@supabase/supabase-js` added; `client/src/lib/supabase.ts`
+  reads `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` from env (see
+  `.env.example`) and throws a clear error if they're missing.
+- **Auth**: email/password sign-in/sign-up/sign-out via `AuthContext`
+  (`client/src/contexts/AuthContext.tsx`) and a `/login` page. The dashboard
+  route now redirects to `/login` when signed out. Untested against a live
+  project.
+- **Typed data-access layer**: `client/src/lib/data/{accounts,categories,
+  bills,transactions,investments}.ts` — plain async functions wrapping
+  Supabase queries, matching the migration schema. Not yet consumed by the
+  UI.
+- **Tests**: `vitest.config.ts` + a `test` script; 32 unit tests covering the
+  data-access layer (via a mocked Supabase client) and the pure calculation
+  helpers in `client/src/lib/finance.ts`. `tsc --noEmit` and `pnpm test` are
+  both clean.
+- **Docs**: `SUPABASE_SETUP.md` rewritten to match what's actually been
+  built (it used to describe Edge Functions/cron jobs that were never
+  implemented).
+
+### Missing / not started
+
+- **A real Supabase project.** Nothing above has touched a live backend —
+  migrations haven't been run anywhere yet.
+- **`Home.tsx` still renders mock data** from `client/src/lib/finance.ts`
+  (hardcoded accounts/bills/investments/transactions, resets on reload).
+  Wiring it to the data-access layer above is the next concrete step, and is
+  being deliberately held until there's a live project to test against.
+- **Live price feeds** (CoinGecko/Yahoo Finance) — `investments.current_price`
+  has no automatic updater.
+- **Financial tips as a server-side job** — tip logic today is entirely
+  client-side in `Home.tsx`'s `TipsView`.
+- **Add-account / add-bill / add-position UI flows** — the buttons exist in
+  `Home.tsx` but just show a "coming soon" toast; they don't call the data
+  layer yet.
+- **Mobile app** (React Native/Expo) — not started.
+- **Vercel deployment, Playwright E2E tests, Jest/RTL component tests,
+  CI pipeline** — none of this exists yet (Vitest replaces Jest for the unit
+  tests that do exist).
+- **Revolut/Nordea/Coinbase integrations, monthly snapshots,
+  external_connections table** — future-iteration items per Phase 5/6 below;
+  intentionally out of scope for the current foundation work.
+- **Known plan deviation**: the per-investment "daily % change" shown in the
+  current mock UI has no real data source (no price-history table exists),
+  so it can't be carried over as-is once real data replaces the mock — this
+  will need a decision (drop it, or add price history) when `Home.tsx` gets
+  rewired.
+- **Housekeeping**: the repo still has ~130 leftover macOS `.DS_Store`/`._*`
+  files (harmless, already gitignored, but not deleted — a bulk delete was
+  blocked by the permission system and needs Marcelo's direct approval).
+
+### Blocked / needs Marcelo
+
+1. Create a Supabase project and run the migrations — see `SUPABASE_SETUP.md`
+   for the exact steps.
+2. Hand over the project's URL + anon key so `finance-app-web/.env` can be
+   filled in (copy from `.env.example`).
+3. Approve the macOS junk-file cleanup (or grant a standing permission for
+   it) if it's still wanted.
+
 ## Architecture Overview
 
 ```
@@ -172,21 +247,21 @@ external_connections (
 **Goal**: Basic project structure, authentication, and core database working.
 
 **Tasks:**
-1. Initialize Supabase project (create account at supabase.com -> new project -> free tier)
-2. Set up database schema (run SQL migrations above)
-3. Create React + Vite web app (`npm create vite@latest finance-app-web -- --template react`)
-4. Create React Native Expo mobile app (`npx create-expo-app finance-app-mobile`)
-5. Install Supabase JS client in both apps (`npm install @supabase/supabase-js`)
-6. Implement login/register screens with email + password (Supabase Auth)
-7. Set up protected routes (redirect to login if not authenticated)
-8. Configure Vercel deployment for web app
-9. Write Playwright E2E test for login flow
-10. Write unit tests for auth context/provider
-11. Configure Jest in both apps
+1. ❌ **Not started** — Initialize Supabase project (create account at supabase.com -> new project -> free tier). Needs Marcelo; see "Blocked / needs Marcelo" above.
+2. ✅ **Done** — Database schema written as migrations in `finance-app-web/supabase/migrations/`. ⚠️ Not yet run against a real project (depends on task 1).
+3. ✅ **Done** — React + Vite web app already existed before this plan was written.
+4. ❌ **Not started** — React Native Expo mobile app.
+5. ✅ **Done (web only)** — Supabase JS client installed and wired in `client/src/lib/supabase.ts`. No mobile app exists yet to install it in.
+6. ✅ **Done (web only)** — Login/register screens via `AuthContext` + `pages/Login.tsx`. Untested against a live Supabase project.
+7. ✅ **Done** — `/` redirects to `/login` when signed out (see `App.tsx`).
+8. ❌ **Not started** — Vercel deployment.
+9. ❌ **Not started** — Playwright is a devDependency gap; no E2E tests exist.
+10. ⚠️ **Partial** — The data-access layer (`client/src/lib/data/`) has unit tests; `AuthContext` itself doesn't yet (would need `@testing-library/react` + jsdom, not currently installed).
+11. ⚠️ **Substituted** — Using Vitest instead of Jest (already in the original devDependencies); equivalent tooling, different library.
 
 **TDD Deliverables:**
-- Unit tests: Auth context, user session management
-- E2E tests: Login successful, register new user, invalid credentials rejected
+- Unit tests: Auth context, user session management — ⚠️ partial, see task 10 above
+- E2E tests: Login successful, register new user, invalid credentials rejected — ❌ not started
 
 ### Phase 2: Manual Entry Core (Weeks 3-5)
 

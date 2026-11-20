@@ -3,20 +3,23 @@
 ## Project Overview
 This is a finance tracking application that monitors investments (crypto and stocks) with real-time price updates and automated financial tips. The project consists of:
 - Frontend: React-based web application using Vite
-- Backend: Node.js/Express server
-- Database integration via Supabase (setup instructions provided)
+- Backend: Node.js/Express server (serves the built frontend in production)
+- Database/Auth: Supabase (Postgres + email/password auth) — **required**, see step 4 below. The dashboard will not load without it: it throws a clear error if the env vars are missing.
+
+> See `docs/plan.md`'s "Implementation Status" section for what's actually
+> built vs. still planned. `Home.tsx` currently renders mock data; the
+> Supabase-backed data layer exists but isn't wired into the UI yet.
 
 ## Prerequisites
 - Node.js (v18+ recommended)
-- pnpm package manager
+- pnpm (if it's not installed globally, run commands via `npx pnpm@10.4.1 <command>` instead — the project pins this version)
 - Git
 
 ## Setup Instructions
 
 ### 1. Install Dependencies
-Navigate to the project directory and install all dependencies:
 ```bash
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web
+cd finance-app-web
 pnpm install
 ```
 
@@ -25,100 +28,75 @@ pnpm install
 finance-app-web/
 ├── client/          # Frontend code
 │   ├── src/         # React application source
+│   │   ├── lib/data/    # Supabase-backed data-access layer (not yet wired into the UI)
+│   │   └── lib/finance.ts  # Mock data Home.tsx currently renders
 │   └── public/      # Static assets
 ├── server/          # Backend server (Express)
 │   └── index.ts     # Main server file
+├── supabase/migrations/  # SQL schema + RLS policies
 ├── package.json     # Project dependencies and scripts
 └── vite.config.ts   # Vite configuration
 ```
 
-### 3. Running the Application
+### 3. Configure Supabase (required for auth to work)
+
+Follow `SUPABASE_SETUP.md` at the project root, then:
+
+```bash
+cp .env.example .env
+# fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+```
+
+`.env` is gitignored.
+
+### 4. Running the Application
 
 #### Development Mode
-To run in development mode with hot reload:
 ```bash
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web
+cd finance-app-web
 pnpm dev
 ```
-This will start the development server on http://localhost:5173
+This starts the dev server at **http://localhost:3000** (configured in `vite.config.ts`; falls back to the next free port if 3000 is busy).
 
 #### Production Build
-To build for production:
 ```bash
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web
+cd finance-app-web
 pnpm build
 ```
 
 #### Production Start
-To run in production mode:
 ```bash
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web
+cd finance-app-web
 pnpm start
 ```
 
-## Testing Requirements
+## Testing
 
-### 1. Basic Functionality Test
-After starting the development server, open your browser to `http://localhost:5173` and verify:
-- The main application loads
-- No errors in the browser console
-- All UI components render properly
+```bash
+cd finance-app-web
+pnpm check   # TypeScript, no emit
+pnpm test    # Vitest unit tests (currently: lib/data/* and lib/finance.ts)
+```
 
-### 2. Backend Tests
-The backend provides a simple static file server that serves the frontend. You can test it by:
+There are no E2E (Playwright) or component-level tests yet.
+
+### Basic Functionality Test
+After starting the dev server, open `http://localhost:3000` and verify:
+- You're redirected to `/login` if signed out
+- No errors in the browser console (other than the intentional "missing env" error if `.env` isn't set up yet)
+- Sign-up/sign-in works once a real Supabase project is connected
+
+### Backend Smoke Test
+In production mode, the Express server just serves static files:
 ```bash
 curl http://localhost:3000/
 ```
 
-## Database Integration Setup (Optional but Recommended)
-
-The application is designed to work with Supabase for investment tracking and automated tips.
-
-### Supabase Setup Instructions (`SUPABASE_SETUP.md` Summary):
-
-1. Create a Supabase project 
-2. Set up two edge functions:
-   - `crypto-prices` (updates crypto prices from CoinGecko API)
-   - `stock-prices` (updates stock prices using external APIs)
-3. Configure cron jobs to run these functions every minute
-4. Set required environment variables in Supabase:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - Optional: `COINGECKO_API_KEY`
-
-## Custom Testing
-
-### Local Development Features:
-- Hot reloading during development
-- TypeScript type checking
-- Modern React components with Tailwind CSS styling
-- Integrated UI libraries (Radix UI, Lucide React icons)
-- Responsive design for all screen sizes
-- Financial visualization with Recharts
-
-### Extension Points:
-1. Add new investment types by extending data models
-2. Implement additional financial strategies 
-3. Connect to different API providers for real-time prices
-4. Extend the tip engine with new recommendation algorithms
-
 ## Troubleshooting
 
-### Common Issues:
-1. **Missing dependencies**: Run `pnpm install` to ensure all packages are installed
-2. **Port conflicts**: Change port in .env file or use `pnpm dev --port 3001`
-3. **Build errors**: Clean and rebuild with `pnpm build && pnpm start`
-
-### Quick Verification Commands:
-```bash
-# Check if all dependencies are installed
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web && pnpm list
-
-# Verify development server works
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web && pnpm dev
-
-# Build and test production version
-cd /Users/marcelohenriquescortez/Local-Sites/finance-app/finance-app-web && pnpm build && pnpm start
-```
-
-This local setup allows you to fully test and develop the finance application without requiring external services. Once properly configured, it will enable real-time investment tracking with automated financial tips based on both crypto (HODL strategy) and stock (trading strategy) investments.
+### Common Issues
+1. **"Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY"** — you haven't completed step 3 above. This is expected until a real Supabase project is connected.
+2. **Missing dependencies**: run `pnpm install` again.
+3. **`pnpm` not found**: use `npx pnpm@10.4.1 <command>` instead of a global `pnpm` install.
+4. **Port conflicts**: Vite will pick the next free port automatically; check the terminal output for the actual URL.
+5. **Build errors**: clean and rebuild with `pnpm build && pnpm start`.
