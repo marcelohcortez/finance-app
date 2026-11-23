@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getCurrentUserId } from "../../_lib/auth";
-import { revokeConnection } from "../../_lib/oauth";
+import { getCurrentUserId } from "../../_lib/auth.js";
+import { revokeConnection } from "../../_lib/oauth.js";
 
 // Disconnects one app for the signed-in user. Other connected apps are unaffected.
 export default async function handler(req: VercelRequest, res: VercelResponse) {

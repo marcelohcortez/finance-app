@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import type { VercelRequest } from "@vercel/node";
-import { supabaseAdmin } from "./supabaseAdmin";
+import { supabaseAdmin } from "./supabaseAdmin.js";
 
 // Access tokens last 90 days. A client with an expired token asks the user to connect again.
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 90;

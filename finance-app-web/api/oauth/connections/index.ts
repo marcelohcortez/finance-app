@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getCurrentUserId } from "../../_lib/auth";
-import { listConnections } from "../../_lib/oauth";
+import { getCurrentUserId } from "../../_lib/auth.js";
+import { listConnections } from "../../_lib/oauth.js";
 
 // Lists apps connected to this account, for the Settings page.
 export default async function handler(req: VercelRequest, res: VercelResponse) {

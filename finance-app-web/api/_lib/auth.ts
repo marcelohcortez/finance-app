@@ -1,5 +1,5 @@
 import type { VercelRequest } from "@vercel/node";
-import { supabaseAdmin } from "./supabaseAdmin";
+import { supabaseAdmin } from "./supabaseAdmin.js";
 
 /**
  * Resolves the signed-in user from a Supabase access token sent as `Authorization: Bearer <jwt>`.

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { ACCESS_TOKEN_TTL_SECONDS, CORS_HEADERS, consumeCode, issueAccessToken, pkceMatches, str } from "../_lib/oauth";
-import { clientIp, takeAttempt } from "../_lib/rateLimit";
+import { ACCESS_TOKEN_TTL_SECONDS, CORS_HEADERS, consumeCode, issueAccessToken, pkceMatches, str } from "../_lib/oauth.js";
+import { clientIp, takeAttempt } from "../_lib/rateLimit.js";
 
 // A code exchange is normally one try per sign-in; this only stops an IP hammering the endpoint
 // to guess code_verifier values or exhaust codes before the real client can redeem them.

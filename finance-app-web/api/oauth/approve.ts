@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getCurrentUserId } from "../_lib/auth";
-import { findClient, issueCode, publicBaseUrl, str } from "../_lib/oauth";
+import { getCurrentUserId } from "../_lib/auth.js";
+import { findClient, issueCode, publicBaseUrl, str } from "../_lib/oauth.js";
 
 // Called by the consent page (same origin) when the signed-in user clicks Allow or Deny.
 // Returns the URL to send the browser to: the app's redirect URI with ?code= (or ?error=).

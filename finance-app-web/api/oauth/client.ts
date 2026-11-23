@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { findClient } from "../_lib/oauth";
+import { findClient } from "../_lib/oauth.js";
 
 // Used by the consent page to show the connecting app's name before the user approves.
 export default async function handler(req: VercelRequest, res: VercelResponse) {

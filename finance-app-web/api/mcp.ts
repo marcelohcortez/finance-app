@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { handleMessage } from "./_lib/mcp";
-import { publicBaseUrl, userIdForAccessToken } from "./_lib/oauth";
+import { handleMessage } from "./_lib/mcp.js";
+import { publicBaseUrl, userIdForAccessToken } from "./_lib/oauth.js";
 
 // MCP endpoint (Streamable HTTP transport, JSON responses).
 // Clients authenticate with: Authorization: Bearer <OAuth access token>

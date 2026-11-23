@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { CORS_HEADERS, isAllowedRedirectUri, registerClient } from "../_lib/oauth";
-import { clientIp, takeAttempt } from "../_lib/rateLimit";
+import { CORS_HEADERS, isAllowedRedirectUri, registerClient } from "../_lib/oauth.js";
+import { clientIp, takeAttempt } from "../_lib/rateLimit.js";
 
 // A legitimate client registers once; this only stops an IP spamming new oauth_clients rows.
 const WINDOW_SECONDS = 60 * 60;
