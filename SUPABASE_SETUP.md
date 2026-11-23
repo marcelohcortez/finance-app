@@ -50,6 +50,9 @@ In **Settings → API**, copy:
 
 - **Project URL**
 - **anon / public key**
+- **service_role key** — only needed if you're also setting up the MCP
+  server (see `MCP_SETUP.md`). Keep it out of anything that reaches the
+  browser; it bypasses row-level security entirely.
 
 ## 5. Configure the app
 
@@ -81,3 +84,7 @@ creating an account on the `/login` page.
   A typed data-access layer already exists at `client/src/lib/data/` for
   accounts, categories, bills, transactions, and investments — wiring the
   UI to it is the next step once this setup is done.
+
+A remote MCP server (so Claude can read/write this data directly) is built
+but needs a live Supabase project plus a Vercel deployment to test — see
+`MCP_SETUP.md`.

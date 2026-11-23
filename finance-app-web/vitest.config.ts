@@ -10,6 +10,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["client/src/**/*.test.ts"],
+    include: ["client/src/**/*.test.ts", "api/**/*.test.ts"],
   },
 });

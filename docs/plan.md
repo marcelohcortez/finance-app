@@ -34,11 +34,31 @@ it drift the way the old `SUPABASE_SETUP.md` did.
 - **Docs**: `SUPABASE_SETUP.md` rewritten to match what's actually been
   built (it used to describe Edge Functions/cron jobs that were never
   implemented).
+- **MCP server + OAuth (built, unverified)**: a remote MCP server lives at
+  `finance-app-web/api/mcp.ts`, deployable as Vercel serverless functions, so
+  Claude (or any MCP client) can read/write finance data without this
+  machine needing to be on. Auth is full OAuth 2.1 with mandatory PKCE
+  (S256) and RFC 7591 dynamic client registration (`finance-app-web/api/oauth/`),
+  modeled on the same pattern already proven in the `todo-app` ("keeptrack")
+  project. Four new migrations (`009`–`012`) add `oauth_clients`,
+  `oauth_codes`, `oauth_tokens`, and a Postgres-backed rate limiter. The
+  consent screen (`/oauth/authorize`) and a connected-apps panel (`/settings`)
+  reuse the existing Supabase session — no separate login system was built.
+  18 MCP tools cover accounts/transactions/bills/investments (list/create/
+  update/delete) plus `get_financial_summary`. 19 + 8 new unit tests (OAuth
+  logic + JSON-RPC dispatch, mocked DB) all pass; `tsc --noEmit` is clean.
+  See `MCP_SETUP.md`. **Not yet tested end-to-end**: this needs both a live
+  Supabase project (below) and a public HTTPS deployment (Vercel), since
+  OAuth redirect URIs and discovery documents can't work against localhost
+  for a client like claude.ai.
 
 ### Missing / not started
 
 - **A real Supabase project.** Nothing above has touched a live backend —
   migrations haven't been run anywhere yet.
+- **A deployment of `finance-app-web` to Vercel.** Required for the MCP/OAuth
+  work above to be reachable by claude.ai at all; `vercel.json` exists but
+  the project has never actually been deployed or test-built on Vercel.
 - **`Home.tsx` still renders mock data** from `client/src/lib/finance.ts`
   (hardcoded accounts/bills/investments/transactions, resets on reload).
   Wiring it to the data-access layer above is the next concrete step, and is
@@ -68,11 +88,14 @@ it drift the way the old `SUPABASE_SETUP.md` did.
 
 ### Blocked / needs Marcelo
 
-1. Create a Supabase project and run the migrations — see `SUPABASE_SETUP.md`
-   for the exact steps.
+1. Create a Supabase project and run the migrations (now `001`–`012`) — see
+   `SUPABASE_SETUP.md` for the exact steps.
 2. Hand over the project's URL + anon key so `finance-app-web/.env` can be
-   filled in (copy from `.env.example`).
-3. Approve the macOS junk-file cleanup (or grant a standing permission for
+   filled in (copy from `.env.example`), plus the service-role key for the
+   new server-only `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` vars.
+3. Deploy `finance-app-web` to Vercel and set its environment variables —
+   see `MCP_SETUP.md` for the full checklist and what to test afterward.
+4. Approve the macOS junk-file cleanup (or grant a standing permission for
    it) if it's still wanted.
 
 ## Architecture Overview

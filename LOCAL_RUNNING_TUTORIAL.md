@@ -8,7 +8,10 @@ This is a finance tracking application that monitors investments (crypto and sto
 
 > See `docs/plan.md`'s "Implementation Status" section for what's actually
 > built vs. still planned. `Home.tsx` currently renders mock data; the
-> Supabase-backed data layer exists but isn't wired into the UI yet.
+> Supabase-backed data layer exists but isn't wired into the UI yet. A
+> remote MCP server (so Claude can read/write this data directly, see
+> `MCP_SETUP.md`) is also built, but needs a Vercel deployment to test —
+> it can't be exercised purely locally.
 
 ## Prerequisites
 - Node.js (v18+ recommended)

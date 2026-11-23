@@ -7,6 +7,8 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import OAuthAuthorize from "./pages/OAuthAuthorize";
+import Settings from "./pages/Settings";
 
 function ProtectedHome() {
   const { user, loading } = useAuth();
@@ -15,10 +17,24 @@ function ProtectedHome() {
   return <Home />;
 }
 
+function ProtectedSettings() {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  if (!user) return <Redirect to="/login" />;
+  return <Settings />;
+}
+
+// Only ever follow a same-origin relative path, never an absolute or protocol-relative URL,
+// so this can't be turned into an open redirect via a crafted ?next= value.
+function safeNext(raw: string | null): string {
+  if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
+  return "/";
+}
+
 function LoginRoute() {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (user) return <Redirect to="/" />;
+  if (user) return <Redirect to={safeNext(new URLSearchParams(window.location.search).get("next"))} />;
   return <Login />;
 }
 
@@ -27,6 +43,8 @@ function Router() {
     <Switch>
       <Route path={"/"} component={ProtectedHome} />
       <Route path={"/login"} component={LoginRoute} />
+      <Route path={"/settings"} component={ProtectedSettings} />
+      <Route path={"/oauth/authorize"} component={OAuthAuthorize} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
