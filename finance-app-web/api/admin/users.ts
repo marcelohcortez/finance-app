@@ -8,14 +8,28 @@ import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
 // ordinary users - the admin role is granted to exactly one account, out of band, and can't be
 // escalated to through this endpoint.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
+  if (req.method !== "POST" && req.method !== "GET") {
+    res.setHeader("Allow", "GET, POST");
     return res.status(405).end();
   }
 
   const admin = await getCurrentAdmin(req);
   if (!admin) {
     return res.status(403).json({ error: "Forbidden" });
+  }
+
+  if (req.method === "GET") {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers();
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+    const users = data.users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      createdAt: u.created_at,
+      role: u.app_metadata?.role === "admin" ? "admin" : "member",
+    }));
+    return res.status(200).json({ users });
   }
 
   const body = req.body ?? {};
