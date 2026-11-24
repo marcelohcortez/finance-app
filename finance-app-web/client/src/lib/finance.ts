@@ -16,7 +16,7 @@ export type Bill = {
   category: string;
   amount: number;
   dueDate: string;
-  frequency: "monthly" | "yearly";
+  frequency: "weekly" | "monthly" | "yearly";
   paid: boolean;
   color: string;
 };
