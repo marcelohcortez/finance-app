@@ -21,6 +21,14 @@ export type HouseholdInvite = {
   responded_at: string | null;
 };
 
+// SECURITY DEFINER function (migration 015) - its internal lookup bypasses RLS, which is what
+// lets it resolve the caller's household id without a chicken-and-egg select on household_members.
+export async function getMyHouseholdId(): Promise<string> {
+  const { data, error } = await supabase.rpc("my_household_id");
+  if (error) throw error;
+  return data;
+}
+
 export async function listHouseholdMembers(): Promise<HouseholdMember[]> {
   const { data, error } = await supabase.from("household_members").select("*");
   if (error) throw error;

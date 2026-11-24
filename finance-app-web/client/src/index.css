@@ -286,6 +286,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .standalone { margin-top: 0; }
 .bills-summary strong { font-size: 20px; }
 .positive-text { color: #6b8936 !important; }
+.negative-text { color: #c0553f !important; }
 .investment-detail { min-height: 93px; }
 .investment-badge { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; gap: 4px; flex: 0 0 auto; border-radius: 12px; background: #f4e9d3; color: #a07327; font: 10px "IBM Plex Mono", monospace; }
 .investment-badge.stock { background: #deedef; color: #2e7c82; }

@@ -8,6 +8,7 @@ export type BillRow = {
   household_id: string;
   account_id: string | null;
   name: string;
+  category: string;
   amount: number;
   frequency: BillFrequency;
   due_date: string;
@@ -23,6 +24,7 @@ export type NewBill = {
   household_id: string;
   account_id?: string | null;
   name: string;
+  category: string;
   amount: number;
   frequency: BillFrequency;
   due_date: string;
