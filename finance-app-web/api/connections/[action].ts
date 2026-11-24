@@ -5,11 +5,15 @@ import { closeSession, exchangeCode, signState, startAuthorization, verifyState 
 import { householdIdForUser } from "../_lib/mcp.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
 
-// A single catch-all for every /api/connections/* route. The Vercel Hobby plan caps a deployment
-// at 12 serverless functions - this project was already at 10, and the bank-connections work
-// needs an enablebanking start + callback route now, plus a Coinbase start + callback route
-// later, plus disconnect. Folding them into one function (dispatched on path segments here, not
-// separate files) keeps the function count flat no matter how many providers this grows to.
+// A single dynamic-segment function for every /api/connections/* route. The Vercel Hobby plan
+// caps a deployment at 12 serverless functions - this project was already at 10, and the bank
+// connections work needs an enablebanking endpoint now, a Coinbase one later, plus disconnect.
+// Folding them into one function (dispatched on the `action` segment + method here, not separate
+// files) keeps the function count flat no matter how many providers this grows to. (A `[...path]`
+// catch-all would have let start/callback/disconnect keep distinct URL suffixes, but Vercel's
+// zero-config function routing - this isn't a Next.js project - doesn't recognize that syntax;
+// confirmed by a real deploy returning a platform-level 404 for it. Single `[action]` segments
+// are the convention that actually works here, same as the existing [clientId].ts route.)
 
 async function handleEnablebankingStart(req: VercelRequest, res: VercelResponse) {
   const userId = await getCurrentUserId(req);
@@ -40,7 +44,7 @@ async function handleEnablebankingStart(req: VercelRequest, res: VercelResponse)
       aspspName,
       aspspCountry,
       psuType,
-      redirectUrl: `${redirectBase}/api/connections/enablebanking/callback`,
+      redirectUrl: `${redirectBase}/api/connections/enablebanking`,
       state,
       validUntil,
     });
@@ -141,17 +145,17 @@ async function handleDisconnect(req: VercelRequest, res: VercelResponse, connect
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const segments = Array.isArray(req.query.path) ? req.query.path : req.query.path ? [req.query.path] : [];
+  const action = typeof req.query.action === "string" ? req.query.action : "";
 
-  if (segments[0] === "enablebanking" && segments[1] === "start" && req.method === "POST") {
-    return handleEnablebankingStart(req, res);
-  }
-  if (segments[0] === "enablebanking" && segments[1] === "callback" && req.method === "GET") {
-    return handleEnablebankingCallback(req, res);
-  }
-  if (segments.length === 2 && segments[1] === "disconnect" && req.method === "POST") {
-    return handleDisconnect(req, res, segments[0]);
+  if (action === "enablebanking") {
+    if (req.method === "POST") return handleEnablebankingStart(req, res);
+    if (req.method === "GET") return handleEnablebankingCallback(req, res);
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).end();
   }
 
-  return res.status(404).json({ error: "Not found" });
+  // Anything else is treated as a connection id, to disconnect it.
+  if (req.method === "POST") return handleDisconnect(req, res, action);
+  res.setHeader("Allow", "POST");
+  return res.status(405).end();
 }
