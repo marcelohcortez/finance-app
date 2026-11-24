@@ -15,3 +15,19 @@ export async function getCurrentUserId(req: VercelRequest): Promise<string | nul
   if (error || !data.user) return null;
   return data.user.id;
 }
+
+/**
+ * Resolves the signed-in user and whether they hold the admin role, from the same Bearer token
+ * used by getCurrentUserId. The role lives in app_metadata, which only the service-role key can
+ * set (see api/admin/users.ts) - a signed-in user can never grant it to themselves.
+ */
+export async function getCurrentAdmin(req: VercelRequest): Promise<{ userId: string } | null> {
+  const header = req.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) return null;
+
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data.user) return null;
+  if (data.user.app_metadata?.role !== "admin") return null;
+  return { userId: data.user.id };
+}
