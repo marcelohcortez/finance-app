@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import SectionEyebrow from "@/components/SectionEyebrow";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { CURRENCIES, type CurrencyCode } from "@/lib/currency";
@@ -41,7 +42,7 @@ function ProfileSection() {
   };
 
   return (
-    <section className="settings-section">
+    <section className="panel settings-panel">
       <h2 className="oauth-title">Profile</h2>
       <form onSubmit={submit} className="settings-form">
         <label>
@@ -71,7 +72,7 @@ function PreferencesSection() {
   };
 
   return (
-    <section className="settings-section">
+    <section className="panel settings-panel">
       <h2 className="oauth-title">Preferences</h2>
       <label className="settings-form">
         Currency
@@ -136,7 +137,7 @@ function SharingSection() {
   const pendingInvites = invites.filter((invite) => invite.status === "pending");
 
   return (
-    <section className="settings-section">
+    <section className="panel settings-panel">
       <h2 className="oauth-title">Sharing</h2>
       <p className="oauth-copy">Share your accounts, bills, transactions and investments with another user. They'll see and can add to the same data as you, once they accept.</p>
 
@@ -223,7 +224,7 @@ function ConnectedAppsSection() {
   }
 
   return (
-    <section className="settings-section">
+    <section className="panel settings-panel">
       <h2 className="oauth-title">Connected apps</h2>
       <p className="oauth-copy">
         Apps that can read and change your finance data over MCP, such as Claude. Revoking access here takes
@@ -256,13 +257,17 @@ function ConnectedAppsSection() {
   );
 }
 
-export default function Settings() {
+export default function SettingsView() {
   return (
-    <div className="auth-page">
-      <div className="auth-card settings-card">
-        <div className="brand-lockup" aria-label="Morrow">
-          <span className="brand-wordmark">morrow</span>
+    <div className="section-view">
+      <div className="view-heading">
+        <div>
+          <SectionEyebrow>SETTINGS</SectionEyebrow>
+          <h1>Your account.</h1>
+          <p>Profile, preferences, sharing, and connected apps.</p>
         </div>
+      </div>
+      <div className="settings-grid">
         <ProfileSection />
         <PreferencesSection />
         <SharingSection />

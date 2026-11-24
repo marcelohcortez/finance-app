@@ -355,11 +355,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .oauth-copy { margin: 10px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 .oauth-actions { display: flex; gap: 10px; margin-top: 20px; }
 .oauth-actions .button { flex: 1; }
-.settings-card { width: min(100%, 460px); }
 .connections-list { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .connections-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
 .connections-meta { margin: 2px 0 0; color: var(--ink-muted); font-size: 11px; }
 .invite-actions { display: flex; gap: 6px; }
+.settings-grid { display: flex; flex-direction: column; gap: 18px; max-width: 640px; }
+.settings-panel { padding: 26px 27px; display: flex; flex-direction: column; gap: 4px; }
+.settings-panel .settings-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.settings-panel label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-muted); font: 10px "IBM Plex Mono", monospace; letter-spacing: .04em; }
+.settings-panel input, .settings-panel select { min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; outline: 0; background: #fbfaf6; color: var(--pine); font: 12px "Manrope", system-ui, sans-serif; }
+.settings-panel input:focus, .settings-panel select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(79,127,146,.1); }
+.settings-panel .button { width: fit-content; margin-top: 2px; }
+.settings-panel h3.connections-meta { margin: 16px 0 2px; text-transform: uppercase; letter-spacing: .06em; }
 .toast span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 5px; background: var(--lime); color: var(--pine); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 

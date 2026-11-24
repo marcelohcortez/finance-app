@@ -1,10 +1,13 @@
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
 import { useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import type { LucideIcon } from "lucide-react";
+import AdminView from "@/components/AdminView";
 import InvitesBell from "@/components/InvitesBell";
 import ProfileMenu from "@/components/ProfileMenu";
+import SectionEyebrow from "@/components/SectionEyebrow";
+import SettingsView from "@/components/SettingsView";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
@@ -84,10 +87,6 @@ function BrandMark() {
       <span className="brand-wordmark">morrow</span>
     </div>
   );
-}
-
-function SectionEyebrow({ children }: { children: ReactNode }) {
-  return <div className="section-eyebrow">{children}</div>;
 }
 
 function TrendLine() {
@@ -261,7 +260,7 @@ function Overview({ onOpenModal, bills, onToggleBill, transactions }: { onOpenMo
       <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link">Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.map((bill) => <BillRow key={bill.id} bill={bill} onToggle={onToggleBill} />)}</div></section>
 
       <div className="content-grid lower-grid">
-        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div><button className="icon-button subtle" aria-label="Add account"><Plus size={18} /></button></div><div className="account-list">{accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><strong className="account-value">{formatCurrency(account.balance)}</strong><span className={`account-accent ${account.accent}`} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div></section>
+        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><strong className="account-value">{formatCurrency(account.balance)}</strong><span className={`account-accent ${account.accent}`} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div></section>
         <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div><button className="panel-link">See ledger <ArrowUpRight size={14} /></button></div><div className="transaction-list">{transactions.slice(0, 4).map((transaction) => <TransactionRow key={transaction.id} transaction={transaction} />)}</div></section>
       </div>
 
@@ -270,9 +269,9 @@ function Overview({ onOpenModal, bills, onToggleBill, transactions }: { onOpenMo
   );
 }
 
-function AccountsView({ onOpenModal }: { onOpenModal: () => void }) {
+function AccountsView() {
   const { formatCurrency, currency } = useCurrencyFormatter();
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>ACCOUNTS · 3 ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add account</button></div><div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div><div><span>Largest account</span><strong>Nordea · 78%</strong></div><div><span>Last reconciled</span><strong>Today, 09:42</strong></div></div><div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{account.type.toUpperCase()} · {account.institution}</SectionEyebrow><h3>{account.name}</h3><p>Updated today · {currency} balance</p></div><strong>{formatCurrency(account.balance)}</strong><button className="icon-button subtle" aria-label={`Edit ${account.name}`}><Settings2 size={17} /></button></div>)}</div><div className="empty-hint"><Sparkles size={18} /><div><strong>Connect your next account when you’re ready.</strong><p>Automatic sync is planned for a future release. For now, manual entry keeps you in control.</p></div><button className="text-button">Learn more <ArrowUpRight size={14} /></button></div></div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>ACCOUNTS · 3 ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div></div><div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div><div><span>Largest account</span><strong>Nordea · 78%</strong></div><div><span>Last reconciled</span><strong>Today, 09:42</strong></div></div><div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{account.type.toUpperCase()} · {account.institution}</SectionEyebrow><h3>{account.name}</h3><p>Updated today · {currency} balance</p></div><strong>{formatCurrency(account.balance)}</strong><button className="icon-button subtle" aria-label={`Edit ${account.name}`}><Settings2 size={17} /></button></div>)}</div></div>;
 }
 
 function BillsView({ bills, onToggleBill }: { bills: Bill[]; onToggleBill: (id: string) => void }) {
@@ -345,7 +344,7 @@ export default function Home() {
           <span className="nav-caption second">TOOLS</span>
           <button className="nav-item" onClick={() => setNotice("Search is ready for your next ledger question")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
         </nav>
-        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu /></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu onSelectSection={selectSection} /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
@@ -362,7 +361,7 @@ export default function Home() {
               ))}
             </DropdownMenuContent>
           </DropdownMenu><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
-        <div className="page-content">{activeSection === "overview" && <Overview onOpenModal={() => setModalOpen(true)} bills={bills} onToggleBill={toggleBill} transactions={transactions} />}{activeSection === "accounts" && <AccountsView onOpenModal={() => setNotice("Account creation is ready for the next release")} />}{activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} />}{activeSection === "investments" && <InvestmentsView />}{activeSection === "tips" && <TipsView />}</div>
+        <div className="page-content">{activeSection === "overview" && <Overview onOpenModal={() => setModalOpen(true)} bills={bills} onToggleBill={toggleBill} transactions={transactions} />}{activeSection === "accounts" && <AccountsView />}{activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} />}{activeSection === "investments" && <InvestmentsView />}{activeSection === "tips" && <TipsView />}{activeSection === "settings" && <SettingsView />}{activeSection === "admin" && <AdminView />}</div>
       </main>
       {modalOpen && <Modal onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}

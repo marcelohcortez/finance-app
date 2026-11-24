@@ -6,32 +6,15 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ProfileProvider } from "./contexts/ProfileContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Admin from "./pages/Admin";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import OAuthAuthorize from "./pages/OAuthAuthorize";
-import Settings from "./pages/Settings";
 
 function ProtectedHome() {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (!user) return <Redirect to="/login" />;
   return <Home />;
-}
-
-function ProtectedSettings() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Redirect to="/login" />;
-  return <Settings />;
-}
-
-function ProtectedAdmin() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Redirect to="/login" />;
-  if (user.app_metadata?.role !== "admin") return <Redirect to="/" />;
-  return <Admin />;
 }
 
 // Only ever follow a same-origin relative path, never an absolute or protocol-relative URL,
@@ -53,8 +36,9 @@ function Router() {
     <Switch>
       <Route path={"/"} component={ProtectedHome} />
       <Route path={"/login"} component={LoginRoute} />
-      <Route path={"/settings"} component={ProtectedSettings} />
-      <Route path={"/admin"} component={ProtectedAdmin} />
+      {/* Settings and Admin are sections inside Home now, not separate pages - redirect anyone with an old link. */}
+      <Route path={"/settings"}><Redirect to="/" /></Route>
+      <Route path={"/admin"}><Redirect to="/" /></Route>
       <Route path={"/oauth/authorize"} component={OAuthAuthorize} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

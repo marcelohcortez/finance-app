@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import SectionEyebrow from "@/components/SectionEyebrow";
 import { useAuth } from "@/contexts/AuthContext";
 
 type AdminUser = {
@@ -9,7 +10,7 @@ type AdminUser = {
   role: "admin" | "member";
 };
 
-export default function Admin() {
+export default function AdminView() {
   const { session } = useAuth();
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [listError, setListError] = useState("");
@@ -62,16 +63,18 @@ export default function Admin() {
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card settings-card">
-        <div className="brand-lockup" aria-label="Morrow">
-          <span className="brand-wordmark">morrow</span>
+    <div className="section-view">
+      <div className="view-heading">
+        <div>
+          <SectionEyebrow>ADMIN</SectionEyebrow>
+          <h1>Manage users.</h1>
+          <p>There is no public sign-up - this is the only way new accounts get created.</p>
         </div>
-
-        <section className="settings-section">
+      </div>
+      <div className="settings-grid">
+        <section className="panel settings-panel">
           <h2 className="oauth-title">Create a user</h2>
-          <p className="oauth-copy">There is no public sign-up - this is the only way new accounts get created.</p>
-          <form onSubmit={submit}>
+          <form onSubmit={submit} className="settings-form">
             <label>
               Email
               <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="person@example.com" />
@@ -82,13 +85,13 @@ export default function Admin() {
             </label>
             {formError && <p className="auth-error">{formError}</p>}
             {notice && <p className="auth-notice">{notice}</p>}
-            <button type="submit" className="button primary" disabled={submitting}>
+            <button type="submit" className="button primary compact" disabled={submitting}>
               {submitting ? "Creating…" : "Create account"}
             </button>
           </form>
         </section>
 
-        <section className="settings-section">
+        <section className="panel settings-panel">
           <h2 className="oauth-title">Users</h2>
           {listError && <p className="auth-error">{listError}</p>}
           {!listError && !users && <p className="auth-notice">Loading…</p>}

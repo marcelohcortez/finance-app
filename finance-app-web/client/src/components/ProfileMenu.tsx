@@ -1,5 +1,4 @@
 import { ChevronDown, LogOut, Settings2, ShieldCheck } from "lucide-react";
-import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import {
@@ -15,10 +14,9 @@ function initialsFor(email: string) {
   return name.slice(0, 2).toUpperCase();
 }
 
-export default function ProfileMenu() {
+export default function ProfileMenu({ onSelectSection }: { onSelectSection: (section: string) => void }) {
   const { user, signOut } = useAuth();
   const { displayName } = useProfile();
-  const [, navigate] = useLocation();
   const email = user?.email ?? "";
   const label = displayName || email || "Signed in";
   const isAdmin = user?.app_metadata?.role === "admin";
@@ -36,11 +34,11 @@ export default function ProfileMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-56">
-        <DropdownMenuItem onClick={() => navigate("/settings")}>
+        <DropdownMenuItem onClick={() => onSelectSection("settings")}>
           <Settings2 size={15} /> Settings
         </DropdownMenuItem>
         {isAdmin && (
-          <DropdownMenuItem onClick={() => navigate("/admin")}>
+          <DropdownMenuItem onClick={() => onSelectSection("admin")}>
             <ShieldCheck size={15} /> Admin
           </DropdownMenuItem>
         )}
