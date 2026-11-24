@@ -3,6 +3,15 @@ import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { CURRENCIES, type CurrencyCode } from "@/lib/currency";
+import {
+  inviteUserByEmail,
+  listHouseholdMembers,
+  listMyInvites,
+  listOtherUsers,
+  type HouseholdInvite,
+  type HouseholdMember,
+  type OtherUser,
+} from "@/lib/data/household";
 
 type Connection = {
   clientId: string;
@@ -78,6 +87,101 @@ function PreferencesSection() {
         Changes how amounts are displayed across the app. This is a display preference, not a live
         currency conversion.
       </p>
+    </section>
+  );
+}
+
+function SharingSection() {
+  const { user } = useAuth();
+  const [members, setMembers] = useState<HouseholdMember[] | null>(null);
+  const [others, setOthers] = useState<OtherUser[]>([]);
+  const [invites, setInvites] = useState<HouseholdInvite[]>([]);
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const load = () => {
+    if (!user) return;
+    Promise.all([listHouseholdMembers(), listOtherUsers(), listMyInvites()])
+      .then(([memberRows, otherUsers, inviteRows]) => {
+        setMembers(memberRows);
+        setOthers(otherUsers);
+        setInvites(inviteRows.filter((invite) => invite.inviter_id === user.id));
+      })
+      .catch(() => setError("Could not load sharing info."));
+  };
+
+  useEffect(load, [user]);
+
+  const emailFor = (id: string) => (id === user?.id ? "You" : others.find((other) => other.id === id)?.email ?? "Unknown");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      await inviteUserByEmail(email.trim());
+      setNotice(`Invite sent to ${email.trim()}.`);
+      setEmail("");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send invite.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const pendingInvites = invites.filter((invite) => invite.status === "pending");
+
+  return (
+    <section className="settings-section">
+      <h2 className="oauth-title">Sharing</h2>
+      <p className="oauth-copy">Share your accounts, bills, transactions and investments with another user. They'll see and can add to the same data as you, once they accept.</p>
+
+      <h3 className="connections-meta">Currently sharing with</h3>
+      {!members && <p className="auth-notice">Loading…</p>}
+      {members && (
+        <ul className="connections-list">
+          {members.map((member) => (
+            <li key={member.user_id} className="connections-row">
+              <div>
+                <strong>{emailFor(member.user_id)}</strong>
+                <p className="connections-meta">{member.role === "owner" ? "Owner" : "Member"}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form onSubmit={submit} className="settings-form">
+        <label>
+          Invite by email
+          <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="person@example.com" />
+        </label>
+        {error && <p className="auth-error">{error}</p>}
+        {notice && <p className="auth-notice">{notice}</p>}
+        <button type="submit" className="button primary compact" disabled={submitting}>
+          {submitting ? "Sending…" : "Send invite"}
+        </button>
+      </form>
+
+      {pendingInvites.length > 0 && (
+        <>
+          <h3 className="connections-meta">Pending invites you've sent</h3>
+          <ul className="connections-list">
+            {pendingInvites.map((invite) => (
+              <li key={invite.id} className="connections-row">
+                <div>
+                  <strong>{emailFor(invite.invitee_id)}</strong>
+                  <p className="connections-meta">Waiting for them to accept</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
@@ -161,6 +265,7 @@ export default function Settings() {
         </div>
         <ProfileSection />
         <PreferencesSection />
+        <SharingSection />
         <ConnectedAppsSection />
       </div>
     </div>

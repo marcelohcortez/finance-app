@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "wouter";
+import InvitesBell from "@/components/InvitesBell";
 import ProfileMenu from "@/components/ProfileMenu";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
@@ -344,7 +345,7 @@ export default function Home() {
           <button className="nav-item" onClick={() => setNotice("Search is ready for your next ledger question")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
           <button className="nav-item" onClick={() => navigate("/settings")}><Settings2 size={18} /><span>Settings</span></button>
         </nav>
-        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><ProfileMenu /></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
