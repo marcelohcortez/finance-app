@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { useLocation } from "wouter";
 import InvitesBell from "@/components/InvitesBell";
 import ProfileMenu from "@/components/ProfileMenu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
   ArrowDownLeft,
@@ -310,7 +310,8 @@ export default function Home() {
   const [bills, setBills] = useState(seedBills);
   const [transactions, setTransactions] = useState(seedTransactions);
   const [notice, setNotice] = useState("");
-  const [, navigate] = useLocation();
+  // Defaults to the most recent month in the cashflow data, which is this mock dataset's "current" month.
+  const [selectedMonth, setSelectedMonth] = useState(() => monthlyCashflow[monthlyCashflow.length - 1].month);
 
   const unreadTips = 3;
   const pageTitle = useMemo(() => navItems.find((item) => item.section === activeSection)?.label ?? "Overview", [activeSection]);
@@ -343,14 +344,24 @@ export default function Home() {
           <button className={`nav-item ${activeSection === "tips" ? "active" : ""}`} onClick={() => selectSection("tips")}><Sparkles size={18} /><span>Financial tips</span><span className="nav-count lime-count">{unreadTips}</span></button>
           <span className="nav-caption second">TOOLS</span>
           <button className="nav-item" onClick={() => setNotice("Search is ready for your next ledger question")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
-          <button className="nav-item" onClick={() => navigate("/settings")}><Settings2 size={18} /><span>Settings</span></button>
         </nav>
         <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
       <main className="main-content">
-        <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="breadcrumb">Morrow <span>/</span> {pageTitle}</span></div><div className="topbar-actions"><div className="date-chip"><CalendarDays size={15} /><span>Aug 2026</span><ChevronDown size={14} /></div><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
+        <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="breadcrumb">Morrow <span>/</span> {pageTitle}</span></div><div className="topbar-actions"><DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="date-chip" type="button"><CalendarDays size={15} /><span>{selectedMonth} 2026</span><ChevronDown size={14} /></button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {monthlyCashflow.map((item) => (
+                <DropdownMenuItem key={item.month} onClick={() => setSelectedMonth(item.month)}>
+                  {item.month} 2026
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
         <div className="page-content">{activeSection === "overview" && <Overview onOpenModal={() => setModalOpen(true)} bills={bills} onToggleBill={toggleBill} transactions={transactions} />}{activeSection === "accounts" && <AccountsView onOpenModal={() => setNotice("Account creation is ready for the next release")} />}{activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} />}{activeSection === "investments" && <InvestmentsView />}{activeSection === "tips" && <TipsView />}</div>
       </main>
       {modalOpen && <Modal onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
