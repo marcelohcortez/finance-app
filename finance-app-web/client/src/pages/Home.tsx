@@ -9,24 +9,38 @@ import ProfileMenu from "@/components/ProfileMenu";
 import SectionEyebrow from "@/components/SectionEyebrow";
 import SettingsView from "@/components/SettingsView";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/contexts/AuthContext";
+import { useFinanceData } from "@/hooks/useFinanceData";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
+  accountsTotal,
+  BILL_CATEGORY_COLORS,
+  daysUntilDate,
+  investmentCost,
+  investmentValue,
+  investmentsTotalCost,
+  investmentsTotalValue,
+  monthlyCashflow,
+  spendingByCategory,
+} from "@/lib/dashboardCalculations";
+import { createAccount, updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
+import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
+import type { CategoryRow } from "@/lib/data/categories";
+import type { InvestmentRow } from "@/lib/data/investments";
+import { createTransaction, type TransactionRow } from "@/lib/data/transactions";
+import {
   ArrowDownLeft,
-  ArrowDownRight,
   ArrowUpRight,
   Bell,
   Bitcoin,
   CalendarDays,
   Check,
   ChevronDown,
-  CircleHelp,
   CreditCard,
   Database,
   Ellipsis,
   Euro,
-  Gamepad2,
   Gauge,
-  Grid2X2,
   Landmark,
   LayoutDashboard,
   Menu,
@@ -34,28 +48,10 @@ import {
   Search,
   ShoppingBasket,
   Sparkles,
-  TrainFront,
   TrendingUp,
   WalletCards,
   X,
-  Zap,
 } from "lucide-react";
-import {
-  accounts,
-  bills as seedBills,
-  investmentCost,
-  investmentValue,
-  investments,
-  monthlyCashflow,
-  monthlyIncome,
-  monthlySpending,
-  spendingBreakdown,
-  totalAssets,
-  totalGain,
-  transactions as seedTransactions,
-  type Bill,
-  type Transaction,
-} from "@/lib/finance";
 
 const assetUrls = {
   mark: "/manus-storage/morrow-mark_48927cb0.png",
@@ -71,13 +67,20 @@ const navItems: { label: string; icon: LucideIcon; section: string }[] = [
   { label: "Investments", icon: TrendingUp, section: "investments" },
 ];
 
-const transactionIconMap: Record<string, LucideIcon> = {
-  "arrow-down-left": ArrowDownLeft,
-  "shopping-basket": ShoppingBasket,
-  "train-front": TrainFront,
-  "gamepad-2": Gamepad2,
-  sparkles: Sparkles,
+const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
+  bank: "Bank",
+  wallet: "Wallet",
+  cash: "Cash",
+  crypto: "Crypto",
+  credit_card: "Credit card",
+  loan: "Loan",
 };
+
+const ASSET_NAMES: Record<string, string> = { BTC: "Bitcoin", ETH: "Ethereum", SNOW: "ServiceNow" };
+
+const currentMonthLabel = () => new Date().toLocaleDateString("en-GB", { month: "long" }).toUpperCase();
+
+const formatTransactionDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 
 function BrandMark() {
   return (
@@ -104,9 +107,9 @@ function TrendLine() {
   );
 }
 
-function CashflowChart() {
+function CashflowChart({ data }: { data: { month: string; income: number; spending: number }[] }) {
   const { formatCompact, symbol } = useCurrencyFormatter();
-  const maxValue = Math.max(...monthlyCashflow.flatMap((item) => [item.income, item.spending]));
+  const maxValue = Math.max(1, ...data.flatMap((item) => [item.income, item.spending]));
   return (
     <div className="cashflow-chart" role="img" aria-label="Income and spending chart for the last six months">
       <div className="chart-y-axis">
@@ -115,13 +118,13 @@ function CashflowChart() {
       <div className="bars-area">
         <div className="chart-guides"><span /><span /><span /><span /><span /></div>
         <div className="bars-row">
-          {monthlyCashflow.map((item, index) => (
+          {data.map((item, index) => (
             <div className="bar-group" key={item.month}>
               <div className="bars">
                 <span className="bar income" style={{ height: `${(item.income / maxValue) * 100}%` }} title={`${formatCompact(item.income)} income`} />
                 <span className="bar spending" style={{ height: `${(item.spending / maxValue) * 100}%` }} title={`${formatCompact(item.spending)} spending`} />
               </div>
-              <span className={index === monthlyCashflow.length - 1 ? "bar-label selected" : "bar-label"}>{item.month}</span>
+              <span className={index === data.length - 1 ? "bar-label selected" : "bar-label"}>{item.month}</span>
             </div>
           ))}
         </div>
@@ -130,11 +133,14 @@ function CashflowChart() {
   );
 }
 
-function DonutChart() {
+function DonutChart({ data }: { data: { label: string; value: number; color: string }[] }) {
   const { formatCompact } = useCurrencyFormatter();
-  const total = spendingBreakdown.reduce((sum, item) => sum + item.value, 0);
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+  if (total === 0) {
+    return <p className="auth-notice">No spending recorded this month yet.</p>;
+  }
   let start = 0;
-  const gradient = spendingBreakdown.map((item) => {
+  const gradient = data.map((item) => {
     const end = start + (item.value / total) * 100;
     const slice = `${item.color} ${start}% ${end}%`;
     start = end;
@@ -147,7 +153,7 @@ function DonutChart() {
         <div className="donut-hole"><strong>{formatCompact(total)}</strong><span>this month</span></div>
       </div>
       <div className="legend-list">
-        {spendingBreakdown.map((item) => (
+        {data.map((item) => (
           <div className="legend-item" key={item.label}>
             <span className="legend-swatch" style={{ background: item.color }} />
             <span>{item.label}</span>
@@ -167,24 +173,26 @@ function AccountGlyph({ type }: { type: string }) {
 function InvestmentBadge({ symbol, type }: { symbol: string; type: string }) {
   return (
     <div className={`investment-badge ${type}`}>
-      {type === "crypto" ? <Bitcoin size={17} strokeWidth={2.1} /> : <span className="snow-mark">S</span>}
+      {type === "crypto" ? <Bitcoin size={17} strokeWidth={2.1} /> : <span className="snow-mark">{symbol.charAt(0)}</span>}
       <span>{symbol}</span>
     </div>
   );
 }
 
-function BillRow({ bill, onToggle, onNotice }: { bill: Bill; onToggle: (id: string) => void; onNotice: (message: string) => void }) {
+function BillRowItem({ bill, onToggle, onNotice }: { bill: BillRow; onToggle: (id: string) => void; onNotice: (message: string) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
-  const due = bill.id === "rent" ? "Tomorrow" : bill.paid ? "Paid 2 days ago" : `In ${Math.max(1, new Date(`${bill.dueDate}T12:00:00`).getDate() - 31 + 30)} days`;
+  const days = daysUntilDate(bill.due_date);
+  const due = bill.paid ? "Paid" : days < 0 ? `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue` : days === 0 ? "Due today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+  const colorClass = BILL_CATEGORY_COLORS[bill.category] ?? "blue";
   return (
     <div className={`bill-row ${bill.paid ? "is-paid" : ""}`}>
-      <div className={`bill-color ${bill.color}`} />
+      <div className={`bill-color ${colorClass}`} />
       <div className="bill-main">
         <div className="bill-name">{bill.name}</div>
         <div className="bill-meta">{bill.category} <span>·</span> {due}</div>
       </div>
       <strong className="bill-amount">{formatCurrency(bill.amount, 0)}</strong>
-      <button className={`bill-status ${bill.paid ? "paid" : "due"}`} onClick={() => onToggle(bill.id)} aria-label={`${bill.paid ? "Mark" : "Mark"} ${bill.name} as ${bill.paid ? "unpaid" : "paid"}`}>
+      <button className={`bill-status ${bill.paid ? "paid" : "due"}`} onClick={() => onToggle(bill.id)} aria-label={`Mark ${bill.name} as ${bill.paid ? "unpaid" : "paid"}`}>
         {bill.paid ? <Check size={14} strokeWidth={3} /> : "Mark paid"}
       </button>
       <button className="icon-button subtle" aria-label={`More options for ${bill.name}`} onClick={() => onNotice(`More options for ${bill.name} are coming in a future release`)}><Ellipsis size={17} /></button>
@@ -192,68 +200,95 @@ function BillRow({ bill, onToggle, onNotice }: { bill: Bill; onToggle: (id: stri
   );
 }
 
-function TransactionRow({ transaction }: { transaction: Transaction }) {
+function TransactionRowItem({ transaction, accountName, categoryName }: { transaction: TransactionRow; accountName: string; categoryName: string }) {
   const { formatCurrency } = useCurrencyFormatter();
-  const Icon = transactionIconMap[transaction.icon] ?? CircleHelp;
   const isCredit = transaction.direction === "credit";
+  const Icon = isCredit ? ArrowDownLeft : ShoppingBasket;
   return (
     <div className="transaction-row">
-      <div className={`transaction-icon ${transaction.color}`}><Icon size={16} strokeWidth={2} /></div>
-      <div className="transaction-main"><strong>{transaction.merchant}</strong><span>{transaction.category} <i>·</i> {transaction.account}</span></div>
-      <span className="transaction-date">{transaction.date}</span>
+      <div className={`transaction-icon ${isCredit ? "lime" : "blue"}`}><Icon size={16} strokeWidth={2} /></div>
+      <div className="transaction-main"><strong>{transaction.description || (isCredit ? "Income" : "Expense")}</strong><span>{categoryName} <i>·</i> {accountName}</span></div>
+      <span className="transaction-date">{formatTransactionDate(transaction.date)}</span>
       <strong className={`transaction-amount ${isCredit ? "credit" : "debit"}`}>{isCredit ? "+" : "−"}{formatCurrency(transaction.amount)}</strong>
     </div>
   );
 }
 
-function Modal({ onClose, onAdd }: { onClose: () => void; onAdd: (transaction: Transaction) => void }) {
+function Modal({
+  accounts,
+  categories,
+  onClose,
+  onAdd,
+}: {
+  accounts: AccountRow[];
+  categories: CategoryRow[];
+  onClose: () => void;
+  onAdd: (input: { accountId: string; categoryId: string | null; amount: number; direction: "credit" | "debit"; description: string }) => void;
+}) {
   const [direction, setDirection] = useState<"debit" | "credit">("debit");
-  const [merchant, setMerchant] = useState("");
+  const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Groceries");
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const relevantCategories = categories.filter((category) => category.type === (direction === "credit" ? "income" : "expense"));
+  const [categoryId, setCategoryId] = useState(relevantCategories[0]?.id ?? "");
+
+  const switchDirection = (next: "debit" | "credit") => {
+    setDirection(next);
+    const nextCategories = categories.filter((category) => category.type === (next === "credit" ? "income" : "expense"));
+    setCategoryId(nextCategories[0]?.id ?? "");
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!merchant.trim() || !amount || Number(amount) <= 0) return;
-    onAdd({ id: `new-${Date.now()}`, merchant: merchant.trim(), category, account: "Nordea", amount: Number(amount), direction, date: "Today", icon: direction === "credit" ? "arrow-down-left" : "shopping-basket", color: direction === "credit" ? "lime" : "blue" });
+    if (!description.trim() || !amount || Number(amount) <= 0 || !accountId) return;
+    onAdd({ accountId, categoryId: categoryId || null, amount: Number(amount), direction, description: description.trim() });
   };
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-title">
         <div className="modal-head"><div><SectionEyebrow>New ledger line</SectionEyebrow><h2 id="entry-title">Add an entry</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
-        <div className="entry-tabs"><button className={direction === "debit" ? "active" : ""} onClick={() => setDirection("debit")}>Expense</button><button className={direction === "credit" ? "active" : ""} onClick={() => setDirection("credit")}>Income</button></div>
-        <form onSubmit={submit}>
-          <label>Merchant or description<input autoFocus value={merchant} onChange={(event) => setMerchant(event.target.value)} placeholder="e.g. Friday groceries" /></label>
-          <div className="form-grid"><label>Amount<input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label><label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}><option>Groceries</option><option>Housing</option><option>Transport</option><option>Leisure</option><option>Income</option><option>Other</option></select></label></div>
-          <label>Account<select defaultValue="Nordea"><option>Nordea</option><option>Revolut</option><option>Cash reserve</option></select></label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add to ledger</button></div>
-        </form>
+        <div className="entry-tabs"><button className={direction === "debit" ? "active" : ""} onClick={() => switchDirection("debit")}>Expense</button><button className={direction === "credit" ? "active" : ""} onClick={() => switchDirection("credit")}>Income</button></div>
+        {accounts.length === 0 ? (
+          <p className="auth-notice">Add an account first (Accounts tab) before logging an entry.</p>
+        ) : (
+          <form onSubmit={submit}>
+            <label>Merchant or description<input autoFocus value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Friday groceries" /></label>
+            <div className="form-grid">
+              <label>Amount<input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
+              <label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{relevantCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+            </div>
+            <label>Account<select value={accountId} onChange={(event) => setAccountId(event.target.value)}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+            <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add to ledger</button></div>
+          </form>
+        )}
       </div>
     </div>
   );
 }
 
-function BillModal({ onClose, onAdd }: { onClose: () => void; onAdd: (bill: Bill) => void }) {
+const BILL_CATEGORIES = ["Housing", "Utilities", "Health", "Protection", "Other"];
+
+function BillModal({
+  accounts,
+  onClose,
+  onAdd,
+}: {
+  accounts: AccountRow[];
+  onClose: () => void;
+  onAdd: (input: { name: string; category: string; amount: number; frequency: BillRow["frequency"]; dueDate: string; accountId: string | null }) => void;
+}) {
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Housing");
-  const [frequency, setFrequency] = useState<Bill["frequency"]>("monthly");
+  const [category, setCategory] = useState(BILL_CATEGORIES[0]);
+  const [frequency, setFrequency] = useState<BillRow["frequency"]>("monthly");
   const [dueDate, setDueDate] = useState("");
+  const [accountId, setAccountId] = useState("");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || !amount || Number(amount) <= 0 || !dueDate) return;
-    onAdd({
-      id: `bill-${Date.now()}`,
-      name: name.trim(),
-      category,
-      amount: Number(amount),
-      dueDate,
-      frequency,
-      paid: false,
-      color: "blue",
-    });
+    onAdd({ name: name.trim(), category, amount: Number(amount), frequency, dueDate, accountId: accountId || null });
   };
 
   return (
@@ -264,12 +299,13 @@ function BillModal({ onClose, onAdd }: { onClose: () => void; onAdd: (bill: Bill
           <label>Bill name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Home internet" /></label>
           <div className="form-grid">
             <label>Amount<input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
-            <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}><option>Housing</option><option>Utilities</option><option>Health</option><option>Protection</option><option>Other</option></select></label>
+            <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}>{BILL_CATEGORIES.map((option) => <option key={option}>{option}</option>)}</select></label>
           </div>
           <div className="form-grid">
-            <label>Frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as Bill["frequency"])}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+            <label>Frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as BillRow["frequency"])}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
             <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           </div>
+          <label>Account (optional)<select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">No linked account</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
           <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add bill</button></div>
         </form>
       </div>
@@ -277,87 +313,164 @@ function BillModal({ onClose, onAdd }: { onClose: () => void; onAdd: (bill: Bill
   );
 }
 
-function Overview({ onOpenModal, bills, onToggleBill, transactions, onSelectSection, onNotice }: { onOpenModal: () => void; bills: Bill[]; onToggleBill: (id: string) => void; transactions: Transaction[]; onSelectSection: (section: string) => void; onNotice: (message: string) => void }) {
+function AccountModal({
+  onClose,
+  onAdd,
+}: {
+  onClose: () => void;
+  onAdd: (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => void;
+}) {
+  const [name, setName] = useState("");
+  const [institution, setInstitution] = useState("");
+  const [type, setType] = useState<AccountType>("bank");
+  const [balance, setBalance] = useState("");
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    onAdd({ name: name.trim(), institution: institution.trim(), type, currentBalance: balance ? Number(balance) : 0 });
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
+        <div className="modal-head"><div><SectionEyebrow>New pocket of money</SectionEyebrow><h2 id="account-title">Add an account</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <form onSubmit={submit}>
+          <label>Account name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday wallet" /></label>
+          <div className="form-grid">
+            <label>Type<select value={type} onChange={(event) => setType(event.target.value as AccountType)}>{Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <label>Institution<input value={institution} onChange={(event) => setInstitution(event.target.value)} placeholder="e.g. Nordea" /></label>
+          </div>
+          <label>Current balance<input inputMode="decimal" value={balance} onChange={(event) => setBalance(event.target.value)} placeholder="0.00" /></label>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add account</button></div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Overview({
+  accounts,
+  bills,
+  transactions,
+  investments,
+  categories,
+  onOpenModal,
+  onToggleBill,
+  onSelectSection,
+  onNotice,
+}: {
+  accounts: AccountRow[];
+  bills: BillRow[];
+  transactions: TransactionRow[];
+  investments: InvestmentRow[];
+  categories: CategoryRow[];
+  onOpenModal: () => void;
+  onToggleBill: (id: string) => void;
+  onSelectSection: (section: string) => void;
+  onNotice: (message: string) => void;
+}) {
   const { formatCurrency } = useCurrencyFormatter();
+  const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
+  const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
+  const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
+  const spending = useMemo(() => spendingByCategory(transactions, categories), [transactions, categories]);
   const unpaidBills = bills.filter((bill) => !bill.paid);
+  const totalInvestmentValue = investmentsTotalValue(investments);
+  const totalInvestmentCost = investmentsTotalCost(investments);
+  const totalGain = totalInvestmentValue - totalInvestmentCost;
+  const totalAssets = accountsTotal(accounts) + totalInvestmentValue;
+  const monthlyIncome = cashflow[cashflow.length - 1]?.income ?? 0;
+  const monthlySpending = cashflow[cashflow.length - 1]?.spending ?? 0;
+  const today = useMemo(() => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }), []);
+
   return (
     <>
       <section className="portfolio-hero">
-        <div className="hero-copy"><SectionEyebrow>Tuesday, 31 August 2026 <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
+        <div className="hero-copy"><SectionEyebrow>{today} <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
-        <div className="portfolio-total"><span className="mono-label">TOTAL PORTFOLIO</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">+{formatCurrency(totalGain, 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>Mar</span><span>Now</span></div></div></div>
+        <div className="portfolio-total"><span className="mono-label">TOTAL PORTFOLIO</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
       </section>
 
       <section className="metric-strip" aria-label="Monthly summary">
-        <div className="metric-card"><span className="metric-label">MONTHLY INCOME</span><strong>{formatCurrency(monthlyIncome, 0)}</strong><span className="metric-trend positive"><ArrowUpRight size={13} /> 7.4% <small>vs last month</small></span></div>
-        <div className="metric-card"><span className="metric-label">MONTHLY SPENDING</span><strong>{formatCurrency(monthlySpending, 0)}</strong><span className="metric-trend positive"><ArrowDownRight size={13} /> 11.2% <small>vs last month</small></span></div>
-        <div className="metric-card accent-card"><span className="metric-label">LEFT TO PLAN</span><strong>{formatCurrency(monthlyIncome - monthlySpending - unpaidBills.reduce((sum, bill) => sum + bill.amount, 0), 0)}</strong><span className="metric-trend"><Gauge size={13} /> 68% of budget <small>on track</small></span></div>
+        <div className="metric-card"><span className="metric-label">MONTHLY INCOME</span><strong>{formatCurrency(monthlyIncome, 0)}</strong></div>
+        <div className="metric-card"><span className="metric-label">MONTHLY SPENDING</span><strong>{formatCurrency(monthlySpending, 0)}</strong></div>
+        <div className="metric-card accent-card"><span className="metric-label">LEFT TO PLAN</span><strong>{formatCurrency(monthlyIncome - monthlySpending - unpaidBills.reduce((sum, bill) => sum + bill.amount, 0), 0)}</strong><span className="metric-trend"><Gauge size={13} /> Open bills counted <small>against this month</small></span></div>
       </section>
 
       <div className="content-grid top-grid">
-        <section className="panel cashflow-panel"><div className="panel-heading"><div><SectionEyebrow>CASH FLOW · LAST 6 MONTHS</SectionEyebrow><h2>Room to breathe</h2></div><button className="select-button" onClick={() => onNotice("Weekly and yearly breakdowns are coming in a future release")}>Monthly <ChevronDown size={14} /></button></div><CashflowChart /><div className="chart-key"><span><i className="key-dot income" /> Income</span><span><i className="key-dot spending" /> Spending</span><span className="chart-note">August is your strongest month yet.</span></div></section>
-        <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div><button className="icon-button subtle" aria-label="Spending options" onClick={() => onNotice("Spending breakdown options are coming in a future release")}><Ellipsis size={18} /></button></div><DonutChart /><button className="panel-link" onClick={() => onNotice("A full category view is coming in a future release")}>View all categories <ArrowUpRight size={14} /></button></section>
+        <section className="panel cashflow-panel"><div className="panel-heading"><div><SectionEyebrow>CASH FLOW · LAST 6 MONTHS</SectionEyebrow><h2>Room to breathe</h2></div></div><CashflowChart data={cashflow} /><div className="chart-key"><span><i className="key-dot income" /> Income</span><span><i className="key-dot spending" /> Spending</span></div></section>
+        <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div></div><DonutChart data={spending} /></section>
       </div>
 
-      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.map((bill) => <BillRow key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
+      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
 
       <div className="content-grid lower-grid">
-        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><strong className="account-value">{formatCurrency(account.balance)}</strong><span className={`account-accent ${account.accent}`} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div></section>
-        <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div><button className="panel-link" onClick={() => onNotice("A full ledger view is coming in a future release")}>See ledger <ArrowUpRight size={14} /></button></div><div className="transaction-list">{transactions.slice(0, 4).map((transaction) => <TransactionRow key={transaction.id} transaction={transaction} />)}</div></section>
+        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{accounts.length === 0 ? <p className="auth-notice">No accounts yet. Add one from the Accounts tab.</p> : accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><strong className="account-value">{formatCurrency(account.current_balance)}</strong></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts))}</strong></div></section>
+        <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={accountsById.get(transaction.account_id)?.name ?? "Unknown account"} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
-      <section className="investment-callout"><div className="callout-copy"><SectionEyebrow>LONG-TERM VIEW · INVESTMENTS</SectionEyebrow><h2>Let the quiet compounding do some work.</h2><p>Your portfolio is up <strong>{formatCurrency(totalGain, 0)}</strong> from purchase value. The patience is visible.</p><button className="text-button light" onClick={() => onSelectSection("investments")}>Open investment view <ArrowUpRight size={15} /></button></div><img src={assetUrls.stillLife} alt="Ledger, leaf, and plotted investment line" /><div className="callout-number">+{Math.round((totalGain / (totalAssets - totalGain)) * 100)}<span>%</span><small>since purchase</small></div></section>
+      <section className="investment-callout"><div className="callout-copy"><SectionEyebrow>LONG-TERM VIEW · INVESTMENTS</SectionEyebrow><h2>Let the quiet compounding do some work.</h2><p>{investments.length === 0 ? "No investments tracked yet." : <>Your portfolio is {totalGain >= 0 ? "up" : "down"} <strong>{formatCurrency(Math.abs(totalGain), 0)}</strong> from purchase value.</>}</p><button className="text-button light" onClick={() => onSelectSection("investments")}>Open investment view <ArrowUpRight size={15} /></button></div><img src={assetUrls.stillLife} alt="Ledger, leaf, and plotted investment line" />{totalInvestmentCost > 0 && <div className="callout-number">{totalGain >= 0 ? "+" : "−"}{Math.abs(Math.round((totalGain / totalInvestmentCost) * 100))}<span>%</span><small>since purchase</small></div>}</section>
     </>
   );
 }
 
-function AccountsView() {
+function AccountsView({ accounts, onOpenAccountModal }: { accounts: AccountRow[]; onOpenAccountModal: () => void }) {
   const { formatCurrency, currency } = useCurrencyFormatter();
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>ACCOUNTS · 3 ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div></div><div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div><div><span>Largest account</span><strong>Nordea · 78%</strong></div><div><span>Last reconciled</span><strong>Today, 09:42</strong></div></div><div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{account.type.toUpperCase()} · {account.institution}</SectionEyebrow><h3>{account.name}</h3><p>Updated today · {currency} balance</p></div><strong>{formatCurrency(account.balance)}</strong></div>)}</div></div>;
+  return (
+    <div className="section-view">
+      <div className="view-heading"><div><SectionEyebrow>ACCOUNTS · {accounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenAccountModal}><Plus size={16} /> Add account</button></div>
+      <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accountsTotal(accounts))}</strong></div></div>
+      {accounts.length === 0 ? (
+        <p className="auth-notice">No accounts yet. Add your first one to start tracking real balances.</p>
+      ) : (
+        <div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{currency} balance</p></div><strong>{formatCurrency(account.current_balance)}</strong></div>)}</div>
+      )}
+    </div>
+  );
 }
 
-function BillsView({ bills, onToggleBill, onOpenBillModal, onNotice }: { bills: Bill[]; onToggleBill: (id: string) => void; onOpenBillModal: () => void; onNotice: (message: string) => void }) {
+function BillsView({ bills, onToggleBill, onOpenBillModal, onNotice }: { bills: BillRow[]; onToggleBill: (id: string) => void; onOpenBillModal: () => void; onNotice: (message: string) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const [filter, setFilter] = useState<"all" | "paid" | "unpaid">("all");
   const totalOpen = bills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
   const visibleBills = bills.filter((bill) => filter === "all" || (filter === "paid" ? bill.paid : !bill.paid));
   const filterLabel = filter === "all" ? "All bills" : filter === "paid" ? "Paid" : "Unpaid";
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · SEPTEMBER PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Due next</span><strong>Home rent · tomorrow</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>SEPTEMBER 2026</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRow key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section><div className="rolled-over"><div className="rolled-icon"><Zap size={17} /></div><div><strong>Unpaid amounts roll forward automatically.</strong><p>We’ll keep the month honest by carrying anything open into your next snapshot.</p></div></div></div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
 }
 
-function InvestmentsView({ onNotice }: { onNotice: (message: string) => void }) {
+function InvestmentsView({ investments, onNotice }: { investments: InvestmentRow[]; onNotice: (message: string) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · 3 POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(investments.reduce((sum, item) => sum + investmentValue(item), 0), 0)}</strong></div><div><span>Unrealized gain</span><strong className="positive-text">+{formatCurrency(totalGain, 0)}</strong></div><div><span>Last price update</span><strong>Just now · live</strong></div></div><div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.symbol} type={investment.type} /><div className="investment-main"><div className="investment-name-row"><h3>{investment.name}</h3><span className={`strategy-tag ${investment.type}`}>{investment.note}</span></div><p>{investment.quantity} {investment.symbol} · Avg. {formatCurrency(investment.purchasePrice)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.currentPrice, 2)}</span></div><div className="investment-gain"><strong className="positive-text">+{formatCurrency(gain, 0)}</strong><span>+{investment.change}% today</span></div><button className="icon-button subtle" aria-label={`More options for ${investment.name}`} onClick={() => onNotice(`More options for ${investment.name} are coming in a future release`)}><Ellipsis size={18} /></button></div>})}</div><section className="investment-strategy-card"><img src={assetUrls.tips} alt="A collage of a calendar, home, groceries, and a growing plant" /><div><SectionEyebrow>STRATEGY NOTE · HODL</SectionEyebrow><h2>BTC is doing what you asked it to do.</h2><p>At +162% from your average purchase price, the plan is working. Your current rule is to hold through short-term noise and revisit at a 10% move.</p><button className="text-button" onClick={() => onNotice("Editing strategy rules is coming in a future release")}>Review strategy <ArrowUpRight size={15} /></button></div><div className="strategy-rule"><span>ACTIVE RULE</span><strong>Sell 5%</strong><small>when BTC moves +10%</small></div></section></div>;
+  const totalValue = investmentsTotalValue(investments);
+  const totalGain = totalValue - investmentsTotalCost(investments);
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · {investments.length} POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div><div><span>Unrealized gain</span><strong className={totalGain >= 0 ? "positive-text" : "negative-text"}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</strong></div></div>{investments.length === 0 ? <p className="auth-notice">No investments tracked yet.</p> : <div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol; const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0; return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} /><div className="investment-main"><div className="investment-name-row"><h3>{name}</h3></div><p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.current_price, 2)}</span></div><div className="investment-gain"><strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong><span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span></div><button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button></div>; })}</div>}</div>;
 }
 
-function TipsView({ unreadCount, onMarkAllRead, onSelectSection, onNotice }: { unreadCount: number; onMarkAllRead: () => void; onSelectSection: (section: string) => void; onNotice: (message: string) => void }) {
+function TipsView({ investments, unreadCount, onMarkAllRead, onSelectSection }: { investments: InvestmentRow[]; unreadCount: number; onMarkAllRead: () => void; onSelectSection: (section: string) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
-  // Determine if ServiceNow has significant gains for a recommendation
-  const snowInvestment = investments.find(investment => investment.symbol === "SNOW");
-  const snowGainPercentage = snowInvestment ? (snowInvestment.currentPrice - snowInvestment.purchasePrice) / snowInvestment.purchasePrice * 100 : 0;
-  
-  // Determine Bitcoin gain percentage for existing tip
-  const btcInvestment = investments.find(investment => investment.symbol === "BTC");
-  const btcGainPercentage = btcInvestment ? (btcInvestment.currentPrice - btcInvestment.purchasePrice) / btcInvestment.purchasePrice * 100 : 0;
-  
-  // Determine if Ethereum has significant gains for a recommendation
-  const ethInvestment = investments.find(investment => investment.symbol === "ETH");
-  const ethGainPercentage = ethInvestment ? (ethInvestment.currentPrice - ethInvestment.purchasePrice) / ethInvestment.purchasePrice * 100 : 0;
-  
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · {unreadCount > 0 ? `${unreadCount} UNREAD` : "ALL CAUGHT UP"}</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary" onClick={onMarkAllRead} disabled={unreadCount === 0}><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list"><article className="tip-card high"><div className="tip-icon"><Bell size={17} /></div><div><SectionEyebrow>HIGH PRIORITY · BILL REMINDER</SectionEyebrow><h3>Home rent is due tomorrow.</h3><p>{formatCurrency(980, 0)} is open in your September plan. Your Nordea balance covers it with room left over.</p><button className="text-button" onClick={() => onSelectSection("bills")}>Open bills <ArrowUpRight size={14} /></button></div></article><article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is up {btcGainPercentage.toFixed(1)}% today and sits close to the +10% review threshold you set.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>{snowGainPercentage >= 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows exceptional gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - this exceeds the standard profit-taking threshold. Consider reviewing for potential full or partial exit strategy.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 20 && snowGainPercentage < 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows strong gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - consider reviewing for potential profit-taking opportunities.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 10 && snowGainPercentage < 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow showing positive momentum.</h3><p>Your SNOW position is performing well with {snowGainPercentage.toFixed(1)}% gain. Continue monitoring for opportunities.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 10 && snowGainPercentage >= 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow under active watch.</h3><p>Your SNOW position is performing in line with expectations. Continue to monitor price movements and potential buying opportunities.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow underperforming.</h3><p>Your SNOW position has experienced a {Math.abs(snowGainPercentage).toFixed(1)}% loss. Consider reviewing your strategy or looking for entry points for additional purchase.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{ethGainPercentage >= 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · ETH STRATEGY</SectionEyebrow><h3>Ethereum showing strong momentum.</h3><p>Your ETH position has gained {ethGainPercentage.toFixed(1)}% - this represents a significant move in line with your HODL approach. Keep monitoring market conditions.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}<article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>SPENDING · THIS MONTH</SectionEyebrow><h3>Leisure is 18% below your average.</h3><p>You have {formatCurrency(174, 0)} in leisure spending this month, giving your plan a little more breathing room.</p><button className="text-button" onClick={() => onNotice("A full category view is coming in a future release")}>See categories <ArrowUpRight size={14} /></button></div></article></div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
+  const btcInvestment = investments.find((investment) => investment.asset_symbol === "BTC");
+  const btcGainPercentage = btcInvestment ? ((btcInvestment.current_price - btcInvestment.purchase_price) / btcInvestment.purchase_price) * 100 : 0;
+
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · {unreadCount > 0 ? `${unreadCount} UNREAD` : "ALL CAUGHT UP"}</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary" onClick={onMarkAllRead} disabled={unreadCount === 0}><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list">{btcInvestment && <article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is {btcGainPercentage >= 0 ? "up" : "down"} {Math.abs(btcGainPercentage).toFixed(1)}% since purchase.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{investments.length === 0 && <article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>GETTING STARTED</SectionEyebrow><h3>No tips yet.</h3><p>Add accounts, bills, and investments to start seeing personalized observations here.</p></div></article>}</div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
+}
+
+function DashboardLoading() {
+  return <div className="auth-notice" style={{ padding: "4rem", textAlign: "center" }}>Loading your dashboard…</div>;
 }
 
 export default function Home() {
+  const { user } = useAuth();
+  const { currency } = useCurrencyFormatter();
+  const financeData = useFinanceData();
+  const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions } = financeData;
+
   const [activeSection, setActiveSection] = useState("overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
-  const [bills, setBills] = useState(seedBills);
-  const [transactions, setTransactions] = useState(seedTransactions);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
-  const [unreadTips, setUnreadTips] = useState(3);
-  // Defaults to the most recent month in the cashflow data, which is this mock dataset's "current" month.
-  const [selectedMonth, setSelectedMonth] = useState(() => monthlyCashflow[monthlyCashflow.length - 1].month);
+  const [unreadTips, setUnreadTips] = useState(0);
 
   const pageTitle = useMemo(() => navItems.find((item) => item.section === activeSection)?.label ?? "Overview", [activeSection]);
 
@@ -371,10 +484,45 @@ export default function Home() {
     window.setTimeout(() => setNotice(""), 2600);
   };
 
-  const addBill = (bill: Bill) => {
-    setBills((current) => [...current, bill]);
-    setBillModalOpen(false);
-    notify("Bill added");
+  const addAccount = async (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => {
+    if (!user || !householdId) return;
+    try {
+      const account = await createAccount({
+        user_id: user.id,
+        household_id: householdId,
+        name: input.name,
+        type: input.type,
+        institution: input.institution || null,
+        current_balance: input.currentBalance,
+        currency,
+      });
+      setAccounts((current) => [...current, account]);
+      setAccountModalOpen(false);
+      notify("Account added");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't add that account");
+    }
+  };
+
+  const addBill = async (input: { name: string; category: string; amount: number; frequency: BillRow["frequency"]; dueDate: string; accountId: string | null }) => {
+    if (!user || !householdId) return;
+    try {
+      const bill = await createBill({
+        user_id: user.id,
+        household_id: householdId,
+        name: input.name,
+        category: input.category,
+        amount: input.amount,
+        frequency: input.frequency,
+        due_date: input.dueDate,
+        account_id: input.accountId,
+      });
+      setBills((current) => [...current, bill]);
+      setBillModalOpen(false);
+      notify("Bill added");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't add that bill");
+    }
   };
 
   const markAllTipsRead = () => {
@@ -382,16 +530,47 @@ export default function Home() {
     notify("All tips marked as read");
   };
 
-  const addTransaction = (transaction: Transaction) => {
-    setTransactions((current) => [transaction, ...current]);
-    setModalOpen(false);
-    notify("Entry added to your ledger");
+  const addTransaction = async (input: { accountId: string; categoryId: string | null; amount: number; direction: "credit" | "debit"; description: string }) => {
+    if (!user || !householdId) return;
+    try {
+      const transaction = await createTransaction({
+        user_id: user.id,
+        household_id: householdId,
+        account_id: input.accountId,
+        category_id: input.categoryId,
+        amount: input.amount,
+        direction: input.direction,
+        description: input.description,
+      });
+      setTransactions((current) => [transaction, ...current]);
+
+      const account = accounts.find((item) => item.id === input.accountId);
+      if (account) {
+        const nextBalance = account.current_balance + (input.direction === "credit" ? input.amount : -input.amount);
+        await updateAccountBalance(account.id, nextBalance);
+        setAccounts((current) => current.map((item) => (item.id === account.id ? { ...item, current_balance: nextBalance } : item)));
+      }
+
+      setModalOpen(false);
+      notify("Entry added to your ledger");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't add that entry");
+    }
   };
 
-  const toggleBill = (id: string) => {
-    setBills((current) => current.map((bill) => bill.id === id ? { ...bill, paid: !bill.paid } : bill));
-    notify("Bill status updated");
+  const toggleBill = async (id: string) => {
+    const bill = bills.find((item) => item.id === id);
+    if (!bill) return;
+    try {
+      await setBillPaid(id, !bill.paid);
+      setBills((current) => current.map((item) => (item.id === id ? { ...item, paid: !item.paid } : item)));
+      notify("Bill status updated");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't update that bill");
+    }
   };
+
+  const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
 
   return (
     <div className="app-shell">
@@ -404,27 +583,43 @@ export default function Home() {
           <span className="nav-caption second">TOOLS</span>
           <button className="nav-item" onClick={() => notify("Search is coming in a future release")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
         </nav>
-        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu onSelectSection={selectSection} /></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Cloud synced</strong><span>{loading ? "Loading…" : "Synced just now"}</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu onSelectSection={selectSection} /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
       <main className="main-content">
         <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="breadcrumb">Morrow <span>/</span> {pageTitle}</span></div><div className="topbar-actions"><DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="date-chip" type="button"><CalendarDays size={15} /><span>{selectedMonth} 2026</span><ChevronDown size={14} /></button>
+              <button className="date-chip" type="button"><CalendarDays size={15} /><span>{cashflow[cashflow.length - 1]?.month}</span><ChevronDown size={14} /></button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {monthlyCashflow.map((item) => (
-                <DropdownMenuItem key={item.month} onClick={() => setSelectedMonth(item.month)}>
-                  {item.month} 2026
-                </DropdownMenuItem>
+              {cashflow.map((item) => (
+                <DropdownMenuItem key={item.month}>{item.month}</DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
-        <div className="page-content">{activeSection === "overview" && <Overview onOpenModal={() => setModalOpen(true)} bills={bills} onToggleBill={toggleBill} transactions={transactions} onSelectSection={selectSection} onNotice={notify} />}{activeSection === "accounts" && <AccountsView />}{activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}{activeSection === "investments" && <InvestmentsView onNotice={notify} />}{activeSection === "tips" && <TipsView unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} onNotice={notify} />}{activeSection === "settings" && <SettingsView />}{activeSection === "admin" && <AdminView />}</div>
+        <div className="page-content">
+          {loading ? <DashboardLoading /> : error ? (
+            <div className="auth-notice" style={{ padding: "2rem" }}>
+              <p>{error}</p>
+              <button className="button secondary" onClick={() => refetch()}>Retry</button>
+            </div>
+          ) : (
+            <>
+              {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
+              {activeSection === "accounts" && <AccountsView accounts={accounts} onOpenAccountModal={() => setAccountModalOpen(true)} />}
+              {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
+              {activeSection === "investments" && <InvestmentsView investments={investments} onNotice={notify} />}
+              {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
+              {activeSection === "settings" && <SettingsView />}
+              {activeSection === "admin" && <AdminView />}
+            </>
+          )}
+        </div>
       </main>
-      {modalOpen && <Modal onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
-      {billModalOpen && <BillModal onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
+      {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
+      {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
+      {accountModalOpen && <AccountModal onClose={() => setAccountModalOpen(false)} onAdd={addAccount} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}
     </div>
   );

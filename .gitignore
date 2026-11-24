@@ -20,3 +20,7 @@ Thumbs.db
 # Editor/IDE
 .vscode/
 .idea/
+
+# Local planning docs that shouldn't ship in git history (findings before they're fixed)
+SECURITY_PLAN.md
+BANK_CONNECTIONS_RESEARCH.md

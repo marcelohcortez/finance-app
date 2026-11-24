@@ -1,0 +1,83 @@
+/* Pure derived metrics for the dashboard, computed from real Supabase rows instead of mock data. */
+
+import type { AccountRow } from "@/lib/data/accounts";
+import type { CategoryRow } from "@/lib/data/categories";
+import type { InvestmentRow } from "@/lib/data/investments";
+import type { TransactionRow } from "@/lib/data/transactions";
+
+const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const CATEGORY_PALETTE = ["#123B36", "#4F7F92", "#E98267", "#C7F36B", "#D9CFBF", "#6172B7", "#B88225"];
+
+export const BILL_CATEGORY_COLORS: Record<string, string> = {
+  Housing: "pine",
+  Utilities: "blue",
+  Health: "coral",
+  Protection: "gold",
+  Other: "blue",
+};
+
+export const accountsTotal = (accounts: AccountRow[]) =>
+  accounts.reduce((sum, account) => sum + account.current_balance, 0);
+
+export const investmentValue = (investment: InvestmentRow) => investment.quantity * investment.current_price;
+export const investmentCost = (investment: InvestmentRow) => investment.quantity * investment.purchase_price;
+
+export const investmentsTotalValue = (investments: InvestmentRow[]) =>
+  investments.reduce((sum, investment) => sum + investmentValue(investment), 0);
+export const investmentsTotalCost = (investments: InvestmentRow[]) =>
+  investments.reduce((sum, investment) => sum + investmentCost(investment), 0);
+
+export const daysUntilDate = (isoDate: string, reference = new Date()): number => {
+  const today = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+  const due = new Date(`${isoDate}T00:00:00`);
+  return Math.round((due.getTime() - today.getTime()) / 86400000);
+};
+
+export type MonthlyCashflowPoint = { month: string; income: number; spending: number };
+
+export function monthlyCashflow(
+  transactions: TransactionRow[],
+  monthsBack = 6,
+  reference = new Date(),
+): MonthlyCashflowPoint[] {
+  const months: (MonthlyCashflowPoint & { key: string })[] = [];
+  for (let i = monthsBack - 1; i >= 0; i--) {
+    const d = new Date(reference.getFullYear(), reference.getMonth() - i, 1);
+    months.push({ key: `${d.getFullYear()}-${d.getMonth()}`, month: MONTH_LABELS[d.getMonth()], income: 0, spending: 0 });
+  }
+  const byKey = new Map(months.map((m) => [m.key, m]));
+
+  for (const transaction of transactions) {
+    const d = new Date(transaction.date);
+    const bucket = byKey.get(`${d.getFullYear()}-${d.getMonth()}`);
+    if (!bucket) continue;
+    if (transaction.direction === "credit") bucket.income += transaction.amount;
+    else bucket.spending += transaction.amount;
+  }
+
+  return months.map(({ month, income, spending }) => ({ month, income, spending }));
+}
+
+export type SpendingSlice = { label: string; value: number; color: string };
+
+export function spendingByCategory(
+  transactions: TransactionRow[],
+  categories: CategoryRow[],
+  reference = new Date(),
+): SpendingSlice[] {
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const totals = new Map<string, number>();
+
+  for (const transaction of transactions) {
+    if (transaction.direction !== "debit") continue;
+    const d = new Date(transaction.date);
+    if (d.getFullYear() !== reference.getFullYear() || d.getMonth() !== reference.getMonth()) continue;
+    const label = (transaction.category_id && categoryById.get(transaction.category_id)?.name) || "Other";
+    totals.set(label, (totals.get(label) ?? 0) + transaction.amount);
+  }
+
+  return Array.from(totals.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, value], index) => ({ label, value, color: CATEGORY_PALETTE[index % CATEGORY_PALETTE.length] }));
+}
