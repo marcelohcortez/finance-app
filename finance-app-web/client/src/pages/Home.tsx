@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { useLocation } from "wouter";
+import ProfileMenu from "@/components/ProfileMenu";
 import {
   ArrowDownLeft,
   ArrowDownRight,
@@ -301,6 +303,7 @@ export default function Home() {
   const [bills, setBills] = useState(seedBills);
   const [transactions, setTransactions] = useState(seedTransactions);
   const [notice, setNotice] = useState("");
+  const [, navigate] = useLocation();
 
   const unreadTips = 3;
   const pageTitle = useMemo(() => navItems.find((item) => item.section === activeSection)?.label ?? "Overview", [activeSection]);
@@ -333,9 +336,9 @@ export default function Home() {
           <button className={`nav-item ${activeSection === "tips" ? "active" : ""}`} onClick={() => selectSection("tips")}><Sparkles size={18} /><span>Financial tips</span><span className="nav-count lime-count">{unreadTips}</span></button>
           <span className="nav-caption second">TOOLS</span>
           <button className="nav-item" onClick={() => setNotice("Search is ready for your next ledger question")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
-          <button className="nav-item" onClick={() => setNotice("Settings are coming in the next release")}><Settings2 size={18} /><span>Settings</span></button>
+          <button className="nav-item" onClick={() => navigate("/settings")}><Settings2 size={18} /><span>Settings</span></button>
         </nav>
-        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><button className="profile-button"><span className="avatar">AS</span><span className="profile-copy"><strong>Alex S.</strong><small>Personal plan</small></span><ChevronDown size={15} /></button></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Local mode</strong><span>Synced just now</span></div><span className="sync-pulse" /></div><ProfileMenu /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
