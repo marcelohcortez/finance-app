@@ -40,10 +40,10 @@ describe("accounts data layer", () => {
     const builder = createQueryBuilder({ data: row, error: null });
     supabaseMock.from.mockReturnValue(builder);
 
-    const result = await createAccount({ user_id: "u1", name: "Revolut", type: "wallet" });
+    const result = await createAccount({ user_id: "u1", household_id: "h1", name: "Revolut", type: "wallet" });
 
     expect(result).toBe(row);
-    expect(builder.insert).toHaveBeenCalledWith({ user_id: "u1", name: "Revolut", type: "wallet" });
+    expect(builder.insert).toHaveBeenCalledWith({ user_id: "u1", household_id: "h1", name: "Revolut", type: "wallet" });
   });
 
   it("updates an account's balance by id", async () => {

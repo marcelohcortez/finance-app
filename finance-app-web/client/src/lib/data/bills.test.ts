@@ -35,6 +35,7 @@ describe("bills data layer", () => {
 
     const result = await createBill({
       user_id: "u1",
+      household_id: "h1",
       name: "Internet",
       amount: 42,
       frequency: "monthly",
@@ -44,6 +45,7 @@ describe("bills data layer", () => {
     expect(result).toBe(row);
     expect(builder.insert).toHaveBeenCalledWith({
       user_id: "u1",
+      household_id: "h1",
       name: "Internet",
       amount: 42,
       frequency: "monthly",

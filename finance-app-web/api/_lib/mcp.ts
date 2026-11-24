@@ -210,13 +210,23 @@ function num(value: unknown, field: string): number {
   return value;
 }
 
-async function callTool(userId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
+/** Every user belongs to exactly one household (their own, or one they've joined by sharing). */
+export async function householdIdForUser(userId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from("household_members").select("household_id").eq("user_id", userId).maybeSingle();
+  if (error || !data) return null;
+  return data.household_id;
+}
+
+// All reads/writes are scoped to household_id, not user_id: every member of a household sees and
+// can change the same accounts/transactions/bills/investments (this is what "sharing" means here).
+// user_id is still recorded on insert, but only as who-created-it metadata, not an access filter.
+async function callTool(userId: string, householdId: string, name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
     case "list_accounts": {
       const { data, error } = await supabaseAdmin
         .from("accounts")
         .select("*")
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data;
@@ -229,6 +239,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("accounts")
         .insert({
           user_id: userId,
+          household_id: householdId,
           name: args.name,
           type: args.type,
           currency: typeof args.currency === "string" ? args.currency : "EUR",
@@ -251,7 +262,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("accounts")
         .update(patch)
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select()
         .maybeSingle();
       if (error) throw new ToolError(error.message);
@@ -265,7 +276,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("accounts")
         .delete()
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select("id");
       if (error) throw new ToolError(error.message);
       if (!data || data.length === 0) throw new ToolError("account not found");
@@ -276,14 +287,14 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
       const { data, error } = await supabaseAdmin
         .from("categories")
         .select("*")
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .order("name", { ascending: true });
       if (error) throw error;
       return data;
     }
 
     case "list_transactions": {
-      let query = supabaseAdmin.from("transactions").select("*").eq("user_id", userId);
+      let query = supabaseAdmin.from("transactions").select("*").eq("household_id", householdId);
       if (typeof args.account_id === "string") query = query.eq("account_id", args.account_id);
       if (typeof args.category_id === "string") query = query.eq("category_id", args.category_id);
       if (typeof args.start_date === "string") query = query.gte("date", args.start_date);
@@ -304,6 +315,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("transactions")
         .insert({
           user_id: userId,
+          household_id: householdId,
           account_id: args.account_id,
           category_id: typeof args.category_id === "string" ? args.category_id : null,
           amount,
@@ -334,7 +346,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("transactions")
         .update(patch)
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select()
         .maybeSingle();
       if (error) throw new ToolError(error.message);
@@ -348,7 +360,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("transactions")
         .delete()
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select("id");
       if (error) throw new ToolError(error.message);
       if (!data || data.length === 0) throw new ToolError("transaction not found");
@@ -359,7 +371,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
       const { data, error } = await supabaseAdmin
         .from("bills")
         .select("*")
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .order("due_date", { ascending: true });
       if (error) throw error;
       return data;
@@ -376,6 +388,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("bills")
         .insert({
           user_id: userId,
+          household_id: householdId,
           account_id: typeof args.account_id === "string" ? args.account_id : null,
           name: args.name,
           amount,
@@ -403,7 +416,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("bills")
         .update(patch)
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select()
         .maybeSingle();
       if (error) throw new ToolError(error.message);
@@ -417,7 +430,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("bills")
         .delete()
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select("id");
       if (error) throw new ToolError(error.message);
       if (!data || data.length === 0) throw new ToolError("bill not found");
@@ -428,7 +441,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
       const { data, error } = await supabaseAdmin
         .from("investments")
         .select("*")
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .order("created_at", { ascending: true });
       if (error) throw error;
       return data;
@@ -448,6 +461,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("investments")
         .insert({
           user_id: userId,
+          household_id: householdId,
           account_id: typeof args.account_id === "string" ? args.account_id : null,
           asset_type: args.asset_type,
           asset_symbol: args.asset_symbol,
@@ -474,7 +488,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("investments")
         .update(patch)
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select()
         .maybeSingle();
       if (error) throw new ToolError(error.message);
@@ -488,7 +502,7 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
         .from("investments")
         .delete()
         .eq("id", args.id)
-        .eq("user_id", userId)
+        .eq("household_id", householdId)
         .select("id");
       if (error) throw new ToolError(error.message);
       if (!data || data.length === 0) throw new ToolError("investment not found");
@@ -496,18 +510,18 @@ async function callTool(userId: string, name: string, args: Record<string, unkno
     }
 
     case "get_financial_summary":
-      return getFinancialSummary(userId);
+      return getFinancialSummary(householdId);
 
     default:
       throw new ToolError(`unknown tool: ${name}`);
   }
 }
 
-async function getFinancialSummary(userId: string) {
+async function getFinancialSummary(householdId: string) {
   const [accountsRes, investmentsRes, billsRes] = await Promise.all([
-    supabaseAdmin.from("accounts").select("currency, current_balance").eq("user_id", userId),
-    supabaseAdmin.from("investments").select("quantity, purchase_price, current_price").eq("user_id", userId),
-    supabaseAdmin.from("bills").select("name, amount, due_date, paid").eq("user_id", userId).eq("paid", false),
+    supabaseAdmin.from("accounts").select("currency, current_balance").eq("household_id", householdId),
+    supabaseAdmin.from("investments").select("quantity, purchase_price, current_price").eq("household_id", householdId),
+    supabaseAdmin.from("bills").select("name, amount, due_date, paid").eq("household_id", householdId).eq("paid", false),
   ]);
   if (accountsRes.error) throw accountsRes.error;
   if (investmentsRes.error) throw investmentsRes.error;
@@ -551,7 +565,7 @@ interface RpcMessage {
 }
 
 /** Returns the JSON-RPC response, or null when no response is due (notifications). */
-export async function handleMessage(raw: unknown, userId: string): Promise<unknown | null> {
+export async function handleMessage(raw: unknown, userId: string, householdId: string): Promise<unknown | null> {
   const msg = (typeof raw === "object" && raw !== null ? raw : {}) as RpcMessage;
   const id = msg.id ?? null;
   const isNotification = msg.id === undefined;
@@ -578,7 +592,7 @@ export async function handleMessage(raw: unknown, userId: string): Promise<unkno
         const name = msg.params?.name;
         if (typeof name !== "string") return rpcError(id, -32602, "Missing tool name");
         try {
-          const out = await callTool(userId, name, msg.params?.arguments ?? {});
+          const out = await callTool(userId, householdId, name, msg.params?.arguments ?? {});
           return rpcResult(id, { content: [{ type: "text", text: JSON.stringify(out, null, 2) }] });
         } catch (err) {
           if (err instanceof ToolError) {

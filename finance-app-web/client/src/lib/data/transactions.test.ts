@@ -45,6 +45,7 @@ describe("transactions data layer", () => {
 
     const result = await createTransaction({
       user_id: "u1",
+      household_id: "h1",
       account_id: "acc1",
       amount: 67.84,
       direction: "debit",
@@ -53,6 +54,7 @@ describe("transactions data layer", () => {
     expect(result).toBe(row);
     expect(builder.insert).toHaveBeenCalledWith({
       user_id: "u1",
+      household_id: "h1",
       account_id: "acc1",
       amount: 67.84,
       direction: "debit",

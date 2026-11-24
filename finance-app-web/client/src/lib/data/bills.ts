@@ -5,6 +5,7 @@ export type BillFrequency = "weekly" | "monthly" | "yearly";
 export type BillRow = {
   id: string;
   user_id: string;
+  household_id: string;
   account_id: string | null;
   name: string;
   amount: number;
@@ -19,6 +20,7 @@ export type BillRow = {
 
 export type NewBill = {
   user_id: string;
+  household_id: string;
   account_id?: string | null;
   name: string;
   amount: number;

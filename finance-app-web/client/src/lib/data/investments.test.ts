@@ -42,6 +42,7 @@ describe("investments data layer", () => {
 
     const result = await createInvestment({
       user_id: "u1",
+      household_id: "h1",
       asset_type: "stock",
       asset_symbol: "SNOW",
       quantity: 3.4516,
@@ -52,6 +53,7 @@ describe("investments data layer", () => {
     expect(result).toBe(row);
     expect(builder.insert).toHaveBeenCalledWith({
       user_id: "u1",
+      household_id: "h1",
       asset_type: "stock",
       asset_symbol: "SNOW",
       quantity: 3.4516,

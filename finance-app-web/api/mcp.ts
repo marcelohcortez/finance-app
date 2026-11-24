@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { handleMessage } from "./_lib/mcp.js";
+import { handleMessage, householdIdForUser } from "./_lib/mcp.js";
 import { publicBaseUrl, userIdForAccessToken } from "./_lib/oauth.js";
 
 // MCP endpoint (Streamable HTTP transport, JSON responses).
@@ -21,11 +21,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
+  const householdId = await householdIdForUser(userId);
+  if (!householdId) {
+    return res.status(500).json({ error: "No household found for this user" });
+  }
+
   const body = req.body;
   const batch = Array.isArray(body) ? body : [body];
   const responses: unknown[] = [];
   for (const message of batch) {
-    const response = await handleMessage(message, userId);
+    const response = await handleMessage(message, userId, householdId);
     if (response !== null) responses.push(response);
   }
 

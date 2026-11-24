@@ -5,6 +5,7 @@ export type CategoryType = "expense" | "income";
 export type CategoryRow = {
   id: string;
   user_id: string;
+  household_id: string;
   name: string;
   icon: string | null;
   color: string | null;

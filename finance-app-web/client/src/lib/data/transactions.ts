@@ -5,6 +5,7 @@ export type TransactionDirection = "credit" | "debit";
 export type TransactionRow = {
   id: string;
   user_id: string;
+  household_id: string;
   account_id: string;
   category_id: string | null;
   amount: number;
@@ -17,6 +18,7 @@ export type TransactionRow = {
 
 export type NewTransaction = {
   user_id: string;
+  household_id: string;
   account_id: string;
   category_id?: string | null;
   amount: number;

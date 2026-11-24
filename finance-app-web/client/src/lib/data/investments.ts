@@ -5,6 +5,7 @@ export type AssetType = "crypto" | "stock";
 export type InvestmentRow = {
   id: string;
   user_id: string;
+  household_id: string;
   account_id: string | null;
   asset_type: AssetType;
   asset_symbol: string;
@@ -18,6 +19,7 @@ export type InvestmentRow = {
 
 export type NewInvestment = {
   user_id: string;
+  household_id: string;
   account_id?: string | null;
   asset_type: AssetType;
   asset_symbol: string;

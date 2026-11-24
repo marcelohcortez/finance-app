@@ -5,6 +5,7 @@ export type AccountType = "bank" | "wallet" | "cash" | "crypto" | "credit_card" 
 export type AccountRow = {
   id: string;
   user_id: string;
+  household_id: string;
   name: string;
   type: AccountType;
   currency: string;
@@ -15,6 +16,7 @@ export type AccountRow = {
 
 export type NewAccount = {
   user_id: string;
+  household_id: string;
   name: string;
   type: AccountType;
   currency?: string;
