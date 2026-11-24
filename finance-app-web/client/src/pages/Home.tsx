@@ -5,6 +5,7 @@ import type { FormEvent, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "wouter";
 import ProfileMenu from "@/components/ProfileMenu";
+import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
   ArrowDownLeft,
   ArrowDownRight,
@@ -39,7 +40,6 @@ import {
 import {
   accounts,
   bills as seedBills,
-  formatCurrency,
   investmentCost,
   investmentValue,
   investments,
@@ -76,9 +76,6 @@ const transactionIconMap: Record<string, LucideIcon> = {
   sparkles: Sparkles,
 };
 
-const formatCompact = (value: number) =>
-  new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(value);
-
 function BrandMark() {
   return (
     <div className="brand-lockup" aria-label="Morrow home">
@@ -109,11 +106,12 @@ function TrendLine() {
 }
 
 function CashflowChart() {
+  const { formatCompact, symbol } = useCurrencyFormatter();
   const maxValue = Math.max(...monthlyCashflow.flatMap((item) => [item.income, item.spending]));
   return (
     <div className="cashflow-chart" role="img" aria-label="Income and spending chart for the last six months">
       <div className="chart-y-axis">
-        <span>€4k</span><span>€3k</span><span>€2k</span><span>€1k</span><span>€0</span>
+        <span>{symbol}4k</span><span>{symbol}3k</span><span>{symbol}2k</span><span>{symbol}1k</span><span>{symbol}0</span>
       </div>
       <div className="bars-area">
         <div className="chart-guides"><span /><span /><span /><span /><span /></div>
@@ -134,6 +132,7 @@ function CashflowChart() {
 }
 
 function DonutChart() {
+  const { formatCompact } = useCurrencyFormatter();
   const total = spendingBreakdown.reduce((sum, item) => sum + item.value, 0);
   let start = 0;
   const gradient = spendingBreakdown.map((item) => {
@@ -176,6 +175,7 @@ function InvestmentBadge({ symbol, type }: { symbol: string; type: string }) {
 }
 
 function BillRow({ bill, onToggle }: { bill: Bill; onToggle: (id: string) => void }) {
+  const { formatCurrency } = useCurrencyFormatter();
   const due = bill.id === "rent" ? "Tomorrow" : bill.paid ? "Paid 2 days ago" : `In ${Math.max(1, new Date(`${bill.dueDate}T12:00:00`).getDate() - 31 + 30)} days`;
   return (
     <div className={`bill-row ${bill.paid ? "is-paid" : ""}`}>
@@ -194,6 +194,7 @@ function BillRow({ bill, onToggle }: { bill: Bill; onToggle: (id: string) => voi
 }
 
 function TransactionRow({ transaction }: { transaction: Transaction }) {
+  const { formatCurrency } = useCurrencyFormatter();
   const Icon = transactionIconMap[transaction.icon] ?? CircleHelp;
   const isCredit = transaction.direction === "credit";
   return (
@@ -235,6 +236,7 @@ function Modal({ onClose, onAdd }: { onClose: () => void; onAdd: (transaction: T
 }
 
 function Overview({ onOpenModal, bills, onToggleBill, transactions }: { onOpenModal: () => void; bills: Bill[]; onToggleBill: (id: string) => void; transactions: Transaction[] }) {
+  const { formatCurrency } = useCurrencyFormatter();
   const unpaidBills = bills.filter((bill) => !bill.paid);
   return (
     <>
@@ -268,19 +270,23 @@ function Overview({ onOpenModal, bills, onToggleBill, transactions }: { onOpenMo
 }
 
 function AccountsView({ onOpenModal }: { onOpenModal: () => void }) {
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>ACCOUNTS · 3 ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add account</button></div><div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div><div><span>Largest account</span><strong>Nordea · 78%</strong></div><div><span>Last reconciled</span><strong>Today, 09:42</strong></div></div><div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{account.type.toUpperCase()} · {account.institution}</SectionEyebrow><h3>{account.name}</h3><p>Updated today · EUR balance</p></div><strong>{formatCurrency(account.balance)}</strong><button className="icon-button subtle" aria-label={`Edit ${account.name}`}><Settings2 size={17} /></button></div>)}</div><div className="empty-hint"><Sparkles size={18} /><div><strong>Connect your next account when you’re ready.</strong><p>Automatic sync is planned for a future release. For now, manual entry keeps you in control.</p></div><button className="text-button">Learn more <ArrowUpRight size={14} /></button></div></div>;
+  const { formatCurrency, currency } = useCurrencyFormatter();
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>ACCOUNTS · 3 ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add account</button></div><div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accounts.reduce((sum, account) => sum + account.balance, 0))}</strong></div><div><span>Largest account</span><strong>Nordea · 78%</strong></div><div><span>Last reconciled</span><strong>Today, 09:42</strong></div></div><div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{account.type.toUpperCase()} · {account.institution}</SectionEyebrow><h3>{account.name}</h3><p>Updated today · {currency} balance</p></div><strong>{formatCurrency(account.balance)}</strong><button className="icon-button subtle" aria-label={`Edit ${account.name}`}><Settings2 size={17} /></button></div>)}</div><div className="empty-hint"><Sparkles size={18} /><div><strong>Connect your next account when you’re ready.</strong><p>Automatic sync is planned for a future release. For now, manual entry keeps you in control.</p></div><button className="text-button">Learn more <ArrowUpRight size={14} /></button></div></div>;
 }
 
 function BillsView({ bills, onToggleBill }: { bills: Bill[]; onToggleBill: (id: string) => void }) {
+  const { formatCurrency } = useCurrencyFormatter();
   const totalOpen = bills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
   return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · SEPTEMBER PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary"><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Due next</span><strong>Home rent · tomorrow</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>SEPTEMBER 2026</SectionEyebrow><h2>Your recurring rhythm</h2></div><button className="select-button">All bills <ChevronDown size={14} /></button></div><div className="bill-list">{bills.map((bill) => <BillRow key={bill.id} bill={bill} onToggle={onToggleBill} />)}</div></section><div className="rolled-over"><div className="rolled-icon"><Zap size={17} /></div><div><strong>Unpaid amounts roll forward automatically.</strong><p>We’ll keep the month honest by carrying anything open into your next snapshot.</p></div></div></div>;
 }
 
 function InvestmentsView() {
+  const { formatCurrency } = useCurrencyFormatter();
   return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · 3 POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div><button className="button primary"><Plus size={16} /> Add position</button></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(investments.reduce((sum, item) => sum + investmentValue(item), 0), 0)}</strong></div><div><span>Unrealized gain</span><strong className="positive-text">+{formatCurrency(totalGain, 0)}</strong></div><div><span>Last price update</span><strong>Just now · live</strong></div></div><div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.symbol} type={investment.type} /><div className="investment-main"><div className="investment-name-row"><h3>{investment.name}</h3><span className={`strategy-tag ${investment.type}`}>{investment.note}</span></div><p>{investment.quantity} {investment.symbol} · Avg. {formatCurrency(investment.purchasePrice)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.currentPrice, 2)}</span></div><div className="investment-gain"><strong className="positive-text">+{formatCurrency(gain, 0)}</strong><span>+{investment.change}% today</span></div><button className="icon-button subtle" aria-label={`More options for ${investment.name}`}><Ellipsis size={18} /></button></div>})}</div><section className="investment-strategy-card"><img src={assetUrls.tips} alt="A collage of a calendar, home, groceries, and a growing plant" /><div><SectionEyebrow>STRATEGY NOTE · HODL</SectionEyebrow><h2>BTC is doing what you asked it to do.</h2><p>At +162% from your average purchase price, the plan is working. Your current rule is to hold through short-term noise and revisit at a 10% move.</p><button className="text-button">Review strategy <ArrowUpRight size={15} /></button></div><div className="strategy-rule"><span>ACTIVE RULE</span><strong>Sell 5%</strong><small>when BTC moves +10%</small></div></section></div>;
 }
 
 function TipsView() {
+  const { formatCurrency } = useCurrencyFormatter();
   // Determine if ServiceNow has significant gains for a recommendation
   const snowInvestment = investments.find(investment => investment.symbol === "SNOW");
   const snowGainPercentage = snowInvestment ? (snowInvestment.currentPrice - snowInvestment.purchasePrice) / snowInvestment.purchasePrice * 100 : 0;
@@ -293,7 +299,7 @@ function TipsView() {
   const ethInvestment = investments.find(investment => investment.symbol === "ETH");
   const ethGainPercentage = ethInvestment ? (ethInvestment.currentPrice - ethInvestment.purchasePrice) / ethInvestment.purchasePrice * 100 : 0;
   
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · 3 UNREAD</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary"><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list"><article className="tip-card high"><div className="tip-icon"><Bell size={17} /></div><div><SectionEyebrow>HIGH PRIORITY · BILL REMINDER</SectionEyebrow><h3>Home rent is due tomorrow.</h3><p>€980 is open in your September plan. Your Nordea balance covers it with room left over.</p><button className="text-button">Open bills <ArrowUpRight size={14} /></button></div></article><article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is up {btcGainPercentage.toFixed(1)}% today and sits close to the +10% review threshold you set.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>{snowGainPercentage >= 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows exceptional gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - this exceeds the standard profit-taking threshold. Consider reviewing for potential full or partial exit strategy.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 20 && snowGainPercentage < 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows strong gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - consider reviewing for potential profit-taking opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 10 && snowGainPercentage < 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow showing positive momentum.</h3><p>Your SNOW position is performing well with {snowGainPercentage.toFixed(1)}% gain. Continue monitoring for opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 10 && snowGainPercentage >= 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow under active watch.</h3><p>Your SNOW position is performing in line with expectations. Continue to monitor price movements and potential buying opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow underperforming.</h3><p>Your SNOW position has experienced a {Math.abs(snowGainPercentage).toFixed(1)}% loss. Consider reviewing your strategy or looking for entry points for additional purchase.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{ethGainPercentage >= 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · ETH STRATEGY</SectionEyebrow><h3>Ethereum showing strong momentum.</h3><p>Your ETH position has gained {ethGainPercentage.toFixed(1)}% - this represents a significant move in line with your HODL approach. Keep monitoring market conditions.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}<article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>SPENDING · THIS MONTH</SectionEyebrow><h3>Leisure is 18% below your average.</h3><p>You have €174 in leisure spending this month, giving your plan a little more breathing room.</p><button className="text-button">See categories <ArrowUpRight size={14} /></button></div></article></div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · 3 UNREAD</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary"><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list"><article className="tip-card high"><div className="tip-icon"><Bell size={17} /></div><div><SectionEyebrow>HIGH PRIORITY · BILL REMINDER</SectionEyebrow><h3>Home rent is due tomorrow.</h3><p>{formatCurrency(980, 0)} is open in your September plan. Your Nordea balance covers it with room left over.</p><button className="text-button">Open bills <ArrowUpRight size={14} /></button></div></article><article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is up {btcGainPercentage.toFixed(1)}% today and sits close to the +10% review threshold you set.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>{snowGainPercentage >= 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows exceptional gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - this exceeds the standard profit-taking threshold. Consider reviewing for potential full or partial exit strategy.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 20 && snowGainPercentage < 30 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow shows strong gains.</h3><p>Your SNOW position has gained {snowGainPercentage.toFixed(1)}% - consider reviewing for potential profit-taking opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage >= 10 && snowGainPercentage < 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow showing positive momentum.</h3><p>Your SNOW position is performing well with {snowGainPercentage.toFixed(1)}% gain. Continue monitoring for opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 10 && snowGainPercentage >= 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow under active watch.</h3><p>Your SNOW position is performing in line with expectations. Continue to monitor price movements and potential buying opportunities.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{snowGainPercentage < 0 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · SNOW STRATEGY</SectionEyebrow><h3>ServiceNow underperforming.</h3><p>Your SNOW position has experienced a {Math.abs(snowGainPercentage).toFixed(1)}% loss. Consider reviewing your strategy or looking for entry points for additional purchase.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}{ethGainPercentage >= 20 && <article className="tip-card"><div className="tip-icon blue"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · ETH STRATEGY</SectionEyebrow><h3>Ethereum showing strong momentum.</h3><p>Your ETH position has gained {ethGainPercentage.toFixed(1)}% - this represents a significant move in line with your HODL approach. Keep monitoring market conditions.</p><button className="text-button">Review position <ArrowUpRight size={14} /></button></div></article>}<article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>SPENDING · THIS MONTH</SectionEyebrow><h3>Leisure is 18% below your average.</h3><p>You have {formatCurrency(174, 0)} in leisure spending this month, giving your plan a little more breathing room.</p><button className="text-button">See categories <ArrowUpRight size={14} /></button></div></article></div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
 }
 
 export default function Home() {

@@ -1,6 +1,7 @@
 import { ChevronDown, LogOut, Settings2, ShieldCheck } from "lucide-react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
+import { useProfile } from "@/contexts/ProfileContext";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,8 +17,10 @@ function initialsFor(email: string) {
 
 export default function ProfileMenu() {
   const { user, signOut } = useAuth();
+  const { displayName } = useProfile();
   const [, navigate] = useLocation();
   const email = user?.email ?? "";
+  const label = displayName || email || "Signed in";
   const isAdmin = user?.app_metadata?.role === "admin";
 
   return (
@@ -26,7 +29,7 @@ export default function ProfileMenu() {
         <button className="profile-button" type="button">
           <span className="avatar">{email ? initialsFor(email) : "?"}</span>
           <span className="profile-copy">
-            <strong>{email || "Signed in"}</strong>
+            <strong>{label}</strong>
             <small>{isAdmin ? "Admin" : "Member"}</small>
           </span>
           <ChevronDown size={15} />
