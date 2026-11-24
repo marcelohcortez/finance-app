@@ -1,0 +1,157 @@
+import { randomUUID } from "node:crypto";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { getCurrentUserId } from "../_lib/auth.js";
+import { closeSession, exchangeCode, signState, startAuthorization, verifyState } from "../_lib/enablebanking.js";
+import { householdIdForUser } from "../_lib/mcp.js";
+import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
+
+// A single catch-all for every /api/connections/* route. The Vercel Hobby plan caps a deployment
+// at 12 serverless functions - this project was already at 10, and the bank-connections work
+// needs an enablebanking start + callback route now, plus a Coinbase start + callback route
+// later, plus disconnect. Folding them into one function (dispatched on path segments here, not
+// separate files) keeps the function count flat no matter how many providers this grows to.
+
+async function handleEnablebankingStart(req: VercelRequest, res: VercelResponse) {
+  const userId = await getCurrentUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const householdId = await householdIdForUser(userId);
+  if (!householdId) return res.status(400).json({ error: "No household found for this user" });
+
+  const body = req.body ?? {};
+  const aspspName = typeof body.aspspName === "string" ? body.aspspName : "";
+  const aspspCountry = typeof body.aspspCountry === "string" ? body.aspspCountry : "";
+  const psuType = body.psuType === "business" ? "business" : "personal";
+  if (!aspspName || !aspspCountry) {
+    return res.status(400).json({ error: "aspspName and aspspCountry are required" });
+  }
+
+  const redirectBase = process.env.EB_REDIRECT_BASE_URL;
+  if (!redirectBase) {
+    return res.status(500).json({ error: "Server is missing EB_REDIRECT_BASE_URL" });
+  }
+
+  const state = signState({ userId, householdId, nonce: randomUUID() });
+  // Enable Banking's documented cap is 180 days; the ASPSP may shorten it further.
+  const validUntil = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString();
+
+  try {
+    const { url } = await startAuthorization({
+      aspspName,
+      aspspCountry,
+      psuType,
+      redirectUrl: `${redirectBase}/api/connections/enablebanking/callback`,
+      state,
+      validUntil,
+    });
+    return res.status(200).json({ url });
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : "Enable Banking request failed" });
+  }
+}
+
+// The bank redirects the PSU's browser straight here after consent - no Authorization header,
+// no signed-in session to read. `state` (HMAC-signed by handleEnablebankingStart) is what tells
+// us which household/user this connection belongs to.
+async function handleEnablebankingCallback(req: VercelRequest, res: VercelResponse) {
+  const { code, state, error, error_description } = req.query as Record<string, string | undefined>;
+
+  if (error) {
+    return res.redirect(302, `/?connection_error=${encodeURIComponent(error_description ?? error)}`);
+  }
+  if (!code || !state) {
+    return res.status(400).send("Missing code or state");
+  }
+
+  const parsed = verifyState(state);
+  if (!parsed) {
+    return res.status(400).send("Invalid or expired consent link");
+  }
+
+  try {
+    const session = await exchangeCode(code);
+
+    const { data: connection, error: insertError } = await supabaseAdmin
+      .from("external_connections")
+      .insert({
+        household_id: parsed.householdId,
+        provider: "enablebanking",
+        institution_name: session.aspsp?.name ?? null,
+        status: "active",
+        consent_expires_at: session.validUntil,
+        created_by: parsed.userId,
+        provider_session_id: session.sessionId,
+      })
+      .select()
+      .single();
+
+    if (insertError || !connection) {
+      throw new Error(insertError?.message ?? "Could not save the connection");
+    }
+
+    if (session.accounts.length > 0) {
+      const links = session.accounts.map((account) => ({
+        household_id: parsed.householdId,
+        connection_id: connection.id,
+        external_account_id: account.uid,
+        raw_metadata: account,
+      }));
+      const { error: linksError } = await supabaseAdmin.from("external_account_links").insert(links);
+      if (linksError) throw new Error(linksError.message);
+    }
+
+    return res.redirect(302, "/?connection=success");
+  } catch (err) {
+    return res.redirect(302, `/?connection_error=${encodeURIComponent(err instanceof Error ? err.message : "Connection failed")}`);
+  }
+}
+
+// Provider-agnostic: works the same for enablebanking and (once built) coinbase connections.
+async function handleDisconnect(req: VercelRequest, res: VercelResponse, connectionId: string) {
+  const userId = await getCurrentUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const householdId = await householdIdForUser(userId);
+  if (!householdId) return res.status(400).json({ error: "No household found for this user" });
+
+  const { data: connection, error } = await supabaseAdmin
+    .from("external_connections")
+    .select("*")
+    .eq("id", connectionId)
+    .eq("household_id", householdId)
+    .maybeSingle();
+
+  if (error || !connection) return res.status(404).json({ error: "Connection not found" });
+
+  if (connection.provider === "enablebanking" && connection.provider_session_id) {
+    try {
+      await closeSession(connection.provider_session_id);
+    } catch {
+      // The bank-side session may already be expired or closed - still mark it revoked below.
+    }
+  }
+
+  const { error: updateError } = await supabaseAdmin
+    .from("external_connections")
+    .update({ status: "revoked" })
+    .eq("id", connectionId);
+  if (updateError) return res.status(500).json({ error: updateError.message });
+
+  return res.status(200).json({ ok: true });
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const segments = Array.isArray(req.query.path) ? req.query.path : req.query.path ? [req.query.path] : [];
+
+  if (segments[0] === "enablebanking" && segments[1] === "start" && req.method === "POST") {
+    return handleEnablebankingStart(req, res);
+  }
+  if (segments[0] === "enablebanking" && segments[1] === "callback" && req.method === "GET") {
+    return handleEnablebankingCallback(req, res);
+  }
+  if (segments.length === 2 && segments[1] === "disconnect" && req.method === "POST") {
+    return handleDisconnect(req, res, segments[0]);
+  }
+
+  return res.status(404).json({ error: "Not found" });
+}
