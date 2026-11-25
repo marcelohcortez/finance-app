@@ -49,6 +49,10 @@ describe("mapCoinbaseTransaction", () => {
     const result = mapCoinbaseTransaction({ ...base, amount: { amount: "-0.5", currency: "BTC" } });
     expect(result).toEqual({ externalId: "tx1", amount: 0.5, direction: "debit", description: "send", date: "2026-11-01T00:00:00Z" });
   });
+
+  it("returns null for a zero-amount entry (non-monetary event, e.g. a pending request)", () => {
+    expect(mapCoinbaseTransaction({ ...base, amount: { amount: "0", currency: "BTC" } })).toBeNull();
+  });
 });
 
 describe("mapEnableBankingTransaction", () => {
