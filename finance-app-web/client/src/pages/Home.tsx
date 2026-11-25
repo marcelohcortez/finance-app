@@ -527,12 +527,15 @@ function InvestmentsView({
   investments,
   onNotice,
   onOpenInvestmentModal,
+  onSynced,
 }: {
   accounts: AccountRow[];
   investments: InvestmentRow[];
   onNotice: (message: string) => void;
   onOpenInvestmentModal: () => void;
+  onSynced: () => void;
 }) {
+  const { session } = useAuth();
   const { formatCurrency, currency } = useCurrencyFormatter();
   // Crypto accounts (synced from Coinbase) are "an investment" too, same as a manually-tracked
   // stock/crypto position - they just don't carry a cost basis, so there's no gain/loss for them
@@ -542,6 +545,32 @@ function InvestmentsView({
   const totalValue = investmentsTotalValue(investments) + cryptoValue;
   const totalGain = investmentsTotalValue(investments) - investmentsTotalCost(investments);
   const positionCount = investments.length + cryptoAccounts.length;
+  const [syncing, setSyncing] = useState(false);
+
+  // Refreshes both halves of this page at once: manual positions' current_price (stock/crypto, via
+  // api/_lib/prices.ts) and synced crypto accounts' balances/exchange rates (the same sync the
+  // Accounts page's button triggers) - otherwise clicking "Sync now" here would silently leave half
+  // the numbers on the page stale.
+  async function syncNow() {
+    if (!session) return;
+    setSyncing(true);
+    try {
+      const [pricesRes, accountsRes] = await Promise.all([
+        fetch("/api/connections/prices", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+        fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+      ]);
+      if (!pricesRes.ok && !accountsRes.ok) {
+        onNotice("Sync failed. Try again in a moment.");
+        return;
+      }
+      onSynced();
+      onNotice("Prices updated");
+    } catch {
+      onNotice("Could not reach the server.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   return (
     <div className="section-view">
@@ -551,7 +580,10 @@ function InvestmentsView({
           <h1>Play the long game.</h1>
           <p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p>
         </div>
-        <button className="button primary" onClick={onOpenInvestmentModal}><Plus size={16} /> Add investment</button>
+        <div className="view-heading-actions">
+          <button className="button secondary" onClick={syncNow} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</button>
+          <button className="button primary" onClick={onOpenInvestmentModal}><Plus size={16} /> Add investment</button>
+        </div>
       </div>
       <div className="view-summary investment-summary">
         <div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div>
@@ -798,7 +830,7 @@ export default function Home() {
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
-              {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} />}
+              {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onSynced={refetch} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
               {activeSection === "settings" && <SettingsView />}
               {activeSection === "admin" && <AdminView />}

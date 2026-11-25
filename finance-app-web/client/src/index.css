@@ -267,6 +267,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .section-view { animation: view-in .3s var(--ease-out) both; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .view-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; padding: 13px 0 35px; }
+.view-heading-actions { display: flex; align-items: center; gap: 10px; }
 .view-heading h1 { margin: 15px 0 11px; font-size: clamp(40px, 5vw, 61px); }
 .view-heading p { max-width: 450px; margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 1.6; }
 .view-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-bottom: 13px; border: 1px solid var(--line); background: var(--line); }
