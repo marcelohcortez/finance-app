@@ -188,11 +188,14 @@ function SharingSection() {
   );
 }
 
-// Only banks confirmed reachable via Enable Banking's /aspsps for this app are listed here -
-// Klarna and Revolut show on Enable Banking's own dashboard but return zero results from the
-// actual API (see BANK_CONNECTIONS_RESEARCH.md §6a), pending a reply from their support team.
+// Only banks confirmed reachable via GET /api/connections/aspsps for this (production) app are
+// listed here - Revolut still returns zero results from the actual API despite showing on Enable
+// Banking's own dashboard (see BANK_CONNECTIONS_RESEARCH.md §6a), pending a reply from their
+// support team. Klarna was in the same boat under the sandbox app, but is reachable now that the
+// production app is active - re-checked via the lookup endpoint, not assumed.
 const BANK_OPTIONS = [
   { label: "Nordea (Sweden)", aspspName: "Nordea", aspspCountry: "SE" },
+  { label: "Klarna (Sweden)", aspspName: "Klarna", aspspCountry: "SE" },
   // Enable Banking's actual aspsp name is "novobanco" (one word, lowercase) - confirmed via
   // GET /api/connections/aspsps?country=PT, not the "Novo Banco" spelling everywhere else
   // (including Enable Banking's own docs page) uses, which produced a "wrong ASPSP" error.
