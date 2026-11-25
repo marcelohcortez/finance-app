@@ -11,13 +11,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const yahooResponse = (meta: Record<string, unknown>) => ({ ok: true, json: async () => ({ chart: { result: [{ meta }] } }) });
+
 describe("getCryptoPrice", () => {
   it("returns the USD price for a known symbol", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ bitcoin: { usd: 65000.5 } }) }),
-    );
-    expect(await getCryptoPrice("btc")).toBe(65000.5);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ bitcoin: { usd: 65000.5 } }) }));
+    expect(await getCryptoPrice("btc")).toEqual({ price: 65000.5, currency: "USD" });
   });
 
   it("returns null for a symbol with no known CoinGecko id, without calling fetch", async () => {
@@ -34,52 +33,44 @@ describe("getCryptoPrice", () => {
 });
 
 describe("getStockPrice", () => {
-  it("parses the close price from Stooq's CSV response, defaulting to the .US market", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "Symbol,Date,Time,Open,High,Low,Close,Volume\nAAPL.US,2026-11-25,22:00:00,270,272,269,271.5,5000000\n",
-    });
+  it("returns the market price and the stock's own currency", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(yahooResponse({ regularMarketPrice: 92.44, currency: "USD" }));
     vi.stubGlobal("fetch", fetchMock);
-    expect(await getStockPrice("AAPL")).toBe(271.5);
-    expect(fetchMock.mock.calls[0][0]).toContain("aapl.us");
+    expect(await getStockPrice("NOW")).toEqual({ price: 92.44, currency: "USD" });
+    expect(fetchMock.mock.calls[0][0]).toContain("/chart/NOW");
   });
 
-  it("keeps an explicit market suffix instead of appending .US again", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "Symbol,Date,Time,Open,High,Low,Close,Volume\nERIC-B.ST,2026-11-25,17:30:00,80,81,79,80.2,100000\n",
-    });
+  it("keeps an exchange suffix in the symbol and reports a non-USD currency", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(yahooResponse({ regularMarketPrice: 80.2, currency: "SEK" }));
     vi.stubGlobal("fetch", fetchMock);
-    expect(await getStockPrice("ERIC-B.ST")).toBe(80.2);
-    expect(fetchMock.mock.calls[0][0]).toContain("eric-b.st");
+    expect(await getStockPrice("ERIC-B.ST")).toEqual({ price: 80.2, currency: "SEK" });
+    expect(fetchMock.mock.calls[0][0]).toContain("ERIC-B.ST");
   });
 
-  it("returns null when Stooq has no data for the symbol (N/D close)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "Symbol,Date,Time,Open,High,Low,Close,Volume\nBOGUS.US,N/D,N/D,N/D,N/D,N/D,N/D,N/D\n",
-    }));
+  it("returns null when the response has no price or currency", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(yahooResponse({ currency: "USD" })));
+    expect(await getStockPrice("BOGUS")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ chart: { result: null } }) }));
     expect(await getStockPrice("BOGUS")).toBeNull();
   });
 
-  it("returns null when the request fails", async () => {
+  it("returns null when the request fails or throws", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
-    expect(await getStockPrice("AAPL")).toBeNull();
+    expect(await getStockPrice("NOW")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
+    expect(await getStockPrice("NOW")).toBeNull();
   });
 });
 
 describe("getCurrentPrice", () => {
   it("dispatches to getCryptoPrice for crypto", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ethereum: { usd: 3000 } }) }));
-    expect(await getCurrentPrice("crypto", "ETH")).toBe(3000);
+    expect(await getCurrentPrice("crypto", "ETH")).toEqual({ price: 3000, currency: "USD" });
   });
 
   it("dispatches to getStockPrice for stock", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-      ok: true,
-      text: async () => "Symbol,Date,Time,Open,High,Low,Close,Volume\nSNOW.US,2026-11-25,22:00:00,150,152,149,151.2,1000000\n",
-    }));
-    expect(await getCurrentPrice("stock", "SNOW")).toBe(151.2);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(yahooResponse({ regularMarketPrice: 84.66, currency: "USD" })));
+    expect(await getCurrentPrice("stock", "ANT")).toEqual({ price: 84.66, currency: "USD" });
   });
 });
 

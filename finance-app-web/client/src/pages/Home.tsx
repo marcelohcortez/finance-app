@@ -1,6 +1,6 @@
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "wouter";
@@ -28,10 +28,10 @@ import {
   spendingByCategory,
 } from "@/lib/dashboardCalculations";
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
-import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
+import { createBill, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
 import type { CategoryRow } from "@/lib/data/categories";
 import { createInvestment, updateInvestment, type InvestmentRow } from "@/lib/data/investments";
-import { createTransaction, type TransactionRow } from "@/lib/data/transactions";
+import { createTransaction, updateTransaction, type TransactionRow } from "@/lib/data/transactions";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -42,7 +42,6 @@ import {
   ChevronDown,
   CreditCard,
   Database,
-  Ellipsis,
   Euro,
   Gauge,
   Landmark,
@@ -207,7 +206,7 @@ function InvestmentBadge({ symbol, type }: { symbol: string; type: string }) {
   );
 }
 
-function BillRowItem({ bill, onToggle, onNotice }: { bill: BillRow; onToggle: (id: string) => void; onNotice: (message: string) => void }) {
+function BillRowItem({ bill, onToggle, onEdit }: { bill: BillRow; onToggle: (id: string) => void; onEdit: (bill: BillRow) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const days = daysUntilDate(bill.due_date);
   const due = bill.paid ? "Paid" : days < 0 ? `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue` : days === 0 ? "Due today" : days === 1 ? "Tomorrow" : `In ${days} days`;
@@ -223,12 +222,12 @@ function BillRowItem({ bill, onToggle, onNotice }: { bill: BillRow; onToggle: (i
       <button className={`bill-status ${bill.paid ? "paid" : "due"}`} onClick={() => onToggle(bill.id)} aria-label={`Mark ${bill.name} as ${bill.paid ? "unpaid" : "paid"}`}>
         {bill.paid ? <Check size={14} strokeWidth={3} /> : "Mark paid"}
       </button>
-      <button className="icon-button subtle" aria-label={`More options for ${bill.name}`} onClick={() => onNotice(`More options for ${bill.name} are coming in a future release`)}><Ellipsis size={17} /></button>
+      <button className="icon-button subtle" aria-label={`Edit ${bill.name}`} title="Edit" onClick={() => onEdit(bill)}><Pencil size={16} /></button>
     </div>
   );
 }
 
-function TransactionRowItem({ transaction, accountName, categoryName }: { transaction: TransactionRow; accountName: string; categoryName: string }) {
+function TransactionRowItem({ transaction, accountName, categoryName, onEdit }: { transaction: TransactionRow; accountName: string; categoryName: string; onEdit: (transaction: TransactionRow) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const isCredit = transaction.direction === "credit";
   const Icon = isCredit ? ArrowDownLeft : ShoppingBasket;
@@ -238,27 +237,54 @@ function TransactionRowItem({ transaction, accountName, categoryName }: { transa
       <div className="transaction-main"><strong>{transaction.description || (isCredit ? "Income" : "Expense")}</strong><span>{categoryName} <i>·</i> {accountName}</span></div>
       <span className="transaction-date">{formatTransactionDate(transaction.date)}</span>
       <strong className={`transaction-amount ${isCredit ? "credit" : "debit"}`}>{isCredit ? "+" : "−"}{formatCurrency(transaction.amount)}</strong>
+      {transaction.source === "manual" && <button className="icon-button subtle" aria-label="Edit entry" title="Edit" onClick={() => onEdit(transaction)}><Pencil size={15} /></button>}
     </div>
   );
 }
 
+// Only real bank accounts can be picked when logging an entry or a bill - crypto wallets and the
+// like aren't somewhere you pay from. Several accounts can share a name (e.g. Revolut keeps one
+// per currency), so the currency is appended only when a name would otherwise be ambiguous.
+function bankAccountOptions(accounts: AccountRow[]): { id: string; label: string }[] {
+  const banks = accounts.filter((account) => account.type === "bank");
+  return banks.map((account) => ({
+    id: account.id,
+    label: banks.filter((other) => other.name === account.name).length > 1 ? account.name + " (" + account.currency + ")" : account.name,
+  }));
+}
+
+type EntryFormInput = {
+  accountId: string | null;
+  categoryId: string | null;
+  amount: number;
+  direction: "credit" | "debit";
+  description: string;
+};
+
+// Used for both adding and editing: pass `transaction` to edit it, omit it to add a new one. The
+// account is optional - leave it empty for something not paid from a bank yet (e.g. a Klarna
+// purchase you still owe) and attach the bank later by editing the entry.
 function Modal({
   accounts,
   categories,
+  transaction,
   onClose,
-  onAdd,
+  onSave,
 }: {
   accounts: AccountRow[];
   categories: CategoryRow[];
+  transaction?: TransactionRow;
   onClose: () => void;
-  onAdd: (input: { accountId: string; categoryId: string | null; amount: number; direction: "credit" | "debit"; description: string }) => void;
+  onSave: (input: EntryFormInput) => void;
 }) {
-  const [direction, setDirection] = useState<"debit" | "credit">("debit");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const editing = Boolean(transaction);
+  const bankOptions = bankAccountOptions(accounts);
+  const [direction, setDirection] = useState<"debit" | "credit">(transaction?.direction ?? "debit");
+  const [description, setDescription] = useState(transaction?.description ?? "");
+  const [amount, setAmount] = useState(transaction ? String(transaction.amount) : "");
+  const [accountId, setAccountId] = useState(transaction?.account_id ?? "");
   const relevantCategories = categories.filter((category) => category.type === (direction === "credit" ? "income" : "expense"));
-  const [categoryId, setCategoryId] = useState(relevantCategories[0]?.id ?? "");
+  const [categoryId, setCategoryId] = useState(transaction?.category_id ?? relevantCategories[0]?.id ?? "");
 
   const switchDirection = (next: "debit" | "credit") => {
     setDirection(next);
@@ -268,28 +294,24 @@ function Modal({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!description.trim() || !amount || Number(amount) <= 0 || !accountId) return;
-    onAdd({ accountId, categoryId: categoryId || null, amount: Number(amount), direction, description: description.trim() });
+    if (!description.trim() || !amount || Number(amount) <= 0) return;
+    onSave({ accountId: accountId || null, categoryId: categoryId || null, amount: Number(amount), direction, description: description.trim() });
   };
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="entry-title">
-        <div className="modal-head"><div><SectionEyebrow>New ledger line</SectionEyebrow><h2 id="entry-title">Add an entry</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
-        <div className="entry-tabs"><button className={direction === "debit" ? "active" : ""} onClick={() => switchDirection("debit")}>Expense</button><button className={direction === "credit" ? "active" : ""} onClick={() => switchDirection("credit")}>Income</button></div>
-        {accounts.length === 0 ? (
-          <p className="auth-notice">Add an account first (Accounts tab) before logging an entry.</p>
-        ) : (
-          <form onSubmit={submit}>
-            <label>Merchant or description<input autoFocus value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Friday groceries" /></label>
-            <div className="form-grid">
-              <label>Amount<input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
-              <label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{relevantCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-            </div>
-            <label>Account<select value={accountId} onChange={(event) => setAccountId(event.target.value)}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-            <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add to ledger</button></div>
-          </form>
-        )}
+        <div className="modal-head"><div><SectionEyebrow>{editing ? "Edit ledger line" : "New ledger line"}</SectionEyebrow><h2 id="entry-title">{editing ? "Edit entry" : "Add an entry"}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <div className="entry-tabs"><button type="button" className={direction === "debit" ? "active" : ""} onClick={() => switchDirection("debit")}>Expense</button><button type="button" className={direction === "credit" ? "active" : ""} onClick={() => switchDirection("credit")}>Income</button></div>
+        <form onSubmit={submit}>
+          <label>Merchant or description<input autoFocus value={description} onChange={(event) => setDescription(event.target.value)} placeholder="e.g. Friday groceries" /></label>
+          <div className="form-grid">
+            <label>Amount<input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></label>
+            <label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{relevantCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+          </div>
+          <label>Bank account (optional)<select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">Not paid from a bank yet</option>{bankOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary">{editing ? <><Check size={16} /> Save changes</> : <><Plus size={16} /> Add to ledger</>}</button></div>
+        </form>
       </div>
     </div>
   );
@@ -297,32 +319,40 @@ function Modal({
 
 const BILL_CATEGORIES = ["Housing", "Utilities", "Health", "Protection", "Other"];
 
+type BillFormInput = { name: string; category: string; amount: number; frequency: BillRow["frequency"]; dueDate: string; accountId: string | null };
+
+// Used for both adding and editing: pass `bill` to edit it, omit it to add a new one. The account
+// is optional - set it once you know which bank the bill gets paid from.
 function BillModal({
   accounts,
+  bill,
   onClose,
-  onAdd,
+  onSave,
 }: {
   accounts: AccountRow[];
+  bill?: BillRow;
   onClose: () => void;
-  onAdd: (input: { name: string; category: string; amount: number; frequency: BillRow["frequency"]; dueDate: string; accountId: string | null }) => void;
+  onSave: (input: BillFormInput) => void;
 }) {
-  const [name, setName] = useState("");
-  const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState(BILL_CATEGORIES[0]);
-  const [frequency, setFrequency] = useState<BillRow["frequency"]>("monthly");
-  const [dueDate, setDueDate] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const editing = Boolean(bill);
+  const bankOptions = bankAccountOptions(accounts);
+  const [name, setName] = useState(bill?.name ?? "");
+  const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
+  const [category, setCategory] = useState(bill?.category ?? BILL_CATEGORIES[0]);
+  const [frequency, setFrequency] = useState<BillRow["frequency"]>(bill?.frequency ?? "monthly");
+  const [dueDate, setDueDate] = useState(bill?.due_date ?? "");
+  const [accountId, setAccountId] = useState(bill?.account_id ?? "");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || !amount || Number(amount) <= 0 || !dueDate) return;
-    onAdd({ name: name.trim(), category, amount: Number(amount), frequency, dueDate, accountId: accountId || null });
+    onSave({ name: name.trim(), category, amount: Number(amount), frequency, dueDate, accountId: accountId || null });
   };
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="bill-title">
-        <div className="modal-head"><div><SectionEyebrow>New recurring bill</SectionEyebrow><h2 id="bill-title">Add a bill</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <div className="modal-head"><div><SectionEyebrow>{editing ? "Edit bill" : "New recurring bill"}</SectionEyebrow><h2 id="bill-title">{editing ? "Edit bill" : "Add a bill"}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
         <form onSubmit={submit}>
           <label>Bill name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Home internet" /></label>
           <div className="form-grid">
@@ -333,8 +363,8 @@ function BillModal({
             <label>Frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as BillRow["frequency"])}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
             <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           </div>
-          <label>Account (optional)<select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">No linked account</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add bill</button></div>
+          <label>Bank account (optional)<select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">Not assigned to a bank yet</option>{bankOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary">{editing ? <><Check size={16} /> Save changes</> : <><Plus size={16} /> Add bill</>}</button></div>
         </form>
       </div>
     </div>
@@ -416,6 +446,8 @@ function Overview({
   categories,
   onOpenModal,
   onToggleBill,
+  onEditBill,
+  onEditTransaction,
   onSelectSection,
   onNotice,
 }: {
@@ -426,6 +458,8 @@ function Overview({
   categories: CategoryRow[];
   onOpenModal: () => void;
   onToggleBill: (id: string) => void;
+  onEditBill: (bill: BillRow) => void;
+  onEditTransaction: (transaction: TransactionRow) => void;
   onSelectSection: (section: string) => void;
   onNotice: (message: string) => void;
 }) {
@@ -473,11 +507,11 @@ function Overview({
         <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div></div><DonutChart data={spending} /></section>
       </div>
 
-      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
+      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}</div></section>
 
       <div className="content-grid lower-grid">
         <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Connect a bank account in Settings.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(liquid)}</strong></div></section>
-        <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={accountsById.get(transaction.account_id)?.name ?? "Unknown account"} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
+        <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={(transaction.account_id && accountsById.get(transaction.account_id)?.name) || "No bank account yet"} onEdit={onEditTransaction} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
       <section className="investment-callout"><div className="callout-copy"><SectionEyebrow>LONG-TERM VIEW · INVESTMENTS</SectionEyebrow><h2>Let the quiet compounding do some work.</h2><p>{investments.length === 0 ? "No investments tracked yet." : <>Your portfolio is {totalGain >= 0 ? "up" : "down"} <strong>{formatCurrency(Math.abs(totalGain), 0)}</strong> from purchase value.</>}</p><button className="text-button light" onClick={() => onSelectSection("investments")}>Open investment view <ArrowUpRight size={15} /></button></div><img src={assetUrls.stillLife} alt="Ledger, leaf, and plotted investment line" />{totalInvestmentCost > 0 && <div className="callout-number">{totalGain >= 0 ? "+" : "−"}{Math.abs(Math.round((totalGain / totalInvestmentCost) * 100))}<span>%</span><small>since purchase</small></div>}</section>
@@ -543,13 +577,13 @@ function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced
   );
 }
 
-function BillsView({ bills, onToggleBill, onOpenBillModal, onNotice }: { bills: BillRow[]; onToggleBill: (id: string) => void; onOpenBillModal: () => void; onNotice: (message: string) => void }) {
+function BillsView({ bills, onToggleBill, onOpenBillModal, onEditBill }: { bills: BillRow[]; onToggleBill: (id: string) => void; onOpenBillModal: () => void; onEditBill: (bill: BillRow) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const [filter, setFilter] = useState<"all" | "paid" | "unpaid">("all");
   const totalOpen = bills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
   const visibleBills = bills.filter((bill) => filter === "all" || (filter === "paid" ? bill.paid : !bill.paid));
   const filterLabel = filter === "all" ? "All bills" : filter === "paid" ? "Paid" : "Unpaid";
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
 }
 
 function InvestmentsView({
@@ -703,6 +737,8 @@ export default function Home() {
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [investmentModalOpen, setInvestmentModalOpen] = useState(false);
   const [editingInvestment, setEditingInvestment] = useState<InvestmentRow | null>(null);
+  const [editingBill, setEditingBill] = useState<BillRow | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<TransactionRow | null>(null);
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
 
@@ -754,6 +790,19 @@ export default function Home() {
       // See comment above.
     }
   };
+
+  // An investment with no exchange rates yet (added before currencies existed, or the price job
+  // hasn't run since) would be totalled unconverted - e.g. USD counted as if it were SEK. Fetch
+  // them once per page load instead of waiting for the next scheduled run.
+  const autoRefreshedPrices = useRef(false);
+  useEffect(() => {
+    if (loading || !session || autoRefreshedPrices.current) return;
+    if (investments.some((investment) => !investment.reference_rates)) {
+      autoRefreshedPrices.current = true;
+      void refreshPricesNow();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, session, investments]);
 
   // Time is optional - purchase_date is a timestamptz either way, so a date-only value (no time
   // given) is still valid, just less precise (interpreted as midnight).
@@ -807,7 +856,25 @@ export default function Home() {
     }
   };
 
-  const addBill = async (input: { name: string; category: string; amount: number; frequency: BillRow["frequency"]; dueDate: string; accountId: string | null }) => {
+  const saveBillEdit = async (original: BillRow, input: BillFormInput) => {
+    try {
+      const updated = await updateBill(original.id, {
+        name: input.name,
+        category: input.category,
+        amount: input.amount,
+        frequency: input.frequency,
+        due_date: input.dueDate,
+        account_id: input.accountId,
+      });
+      setBills((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setEditingBill(null);
+      notify("Bill updated");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't save that bill");
+    }
+  };
+
+  const addBill = async (input: BillFormInput) => {
     if (!user || !householdId) return;
     try {
       const bill = await createBill({
@@ -833,7 +900,41 @@ export default function Home() {
     notify("All tips marked as read");
   };
 
-  const addTransaction = async (input: { accountId: string; categoryId: string | null; amount: number; direction: "credit" | "debit"; description: string }) => {
+  // How much an entry moves its account's balance: income adds, an expense subtracts.
+  const balanceEffect = (direction: "credit" | "debit", amount: number) => (direction === "credit" ? amount : -amount);
+
+  const saveTransactionEdit = async (original: TransactionRow, input: EntryFormInput) => {
+    try {
+      const updated = await updateTransaction(original.id, {
+        account_id: input.accountId,
+        category_id: input.categoryId,
+        amount: input.amount,
+        direction: input.direction,
+        description: input.description,
+      });
+      setTransactions((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+
+      // Undo the old entry's effect on its account and apply the new one's, so moving an entry to
+      // another bank (or paying one that had no bank yet) leaves every balance consistent.
+      const deltas = new Map<string, number>();
+      if (original.account_id) deltas.set(original.account_id, -balanceEffect(original.direction, original.amount));
+      if (input.accountId) deltas.set(input.accountId, (deltas.get(input.accountId) ?? 0) + balanceEffect(input.direction, input.amount));
+      for (const [accountId, delta] of Array.from(deltas.entries())) {
+        const account = accounts.find((item) => item.id === accountId);
+        if (!account || delta === 0) continue;
+        const nextBalance = account.current_balance + delta;
+        await updateAccountBalance(accountId, nextBalance);
+        setAccounts((current) => current.map((item) => (item.id === accountId ? { ...item, current_balance: nextBalance } : item)));
+      }
+
+      setEditingTransaction(null);
+      notify("Entry updated");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't save that entry");
+    }
+  };
+
+  const addTransaction = async (input: EntryFormInput) => {
     if (!user || !householdId) return;
     try {
       const transaction = await createTransaction({
@@ -909,9 +1010,9 @@ export default function Home() {
             </div>
           ) : (
             <>
-              {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
+              {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onEditBill={setEditingBill} onEditTransaction={setEditingTransaction} onSelectSection={selectSection} onNotice={notify} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
-              {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
+              {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onEditBill={setEditingBill} />}
               {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onEditInvestment={setEditingInvestment} onSynced={refetch} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
               {activeSection === "settings" && <SettingsView />}
@@ -920,8 +1021,10 @@ export default function Home() {
           )}
         </div>
       </main>
-      {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
-      {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
+      {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onSave={addTransaction} />}
+      {editingTransaction && <Modal key={editingTransaction.id} accounts={accounts} categories={categories} transaction={editingTransaction} onClose={() => setEditingTransaction(null)} onSave={(input) => saveTransactionEdit(editingTransaction, input)} />}
+      {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onSave={addBill} />}
+      {editingBill && <BillModal key={editingBill.id} accounts={accounts} bill={editingBill} onClose={() => setEditingBill(null)} onSave={(input) => saveBillEdit(editingBill, input)} />}
       {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onSave={addInvestment} />}
       {editingInvestment && <InvestmentModal key={editingInvestment.id} investment={editingInvestment} onClose={() => setEditingInvestment(null)} onSave={(input) => saveInvestmentEdit(editingInvestment, input)} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}

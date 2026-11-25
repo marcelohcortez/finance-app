@@ -66,7 +66,7 @@ const TOOLS = [
   },
   {
     name: "create_transaction",
-    description: "Record a transaction (a payment or income) against an account.",
+    description: "Record a transaction (a payment or income). account_id is optional - leave it out for something not paid from a tracked account yet, and attach it later with update_transaction.",
     inputSchema: {
       type: "object",
       properties: {
@@ -77,7 +77,7 @@ const TOOLS = [
         description: { type: "string" },
         date: { type: "string", description: "YYYY-MM-DD, defaults to today" },
       },
-      required: ["account_id", "amount", "direction"],
+      required: ["amount", "direction"],
     },
   },
   {
@@ -309,7 +309,6 @@ async function callTool(userId: string, householdId: string, name: string, args:
     }
 
     case "create_transaction": {
-      if (typeof args.account_id !== "string") throw new ToolError("account_id is required");
       if (args.direction !== "credit" && args.direction !== "debit") {
         throw new ToolError("direction must be credit or debit");
       }
@@ -319,7 +318,7 @@ async function callTool(userId: string, householdId: string, name: string, args:
         .insert({
           user_id: userId,
           household_id: householdId,
-          account_id: args.account_id,
+          account_id: typeof args.account_id === "string" ? args.account_id : null,
           category_id: typeof args.category_id === "string" ? args.category_id : null,
           amount,
           direction: args.direction,
@@ -336,6 +335,7 @@ async function callTool(userId: string, householdId: string, name: string, args:
       if (typeof args.id !== "string") throw new ToolError("id is required");
       const patch: Record<string, unknown> = {};
       if (args.category_id !== undefined) patch.category_id = args.category_id;
+      if (args.account_id !== undefined) patch.account_id = typeof args.account_id === "string" ? args.account_id : null;
       if (args.amount !== undefined) patch.amount = num(args.amount, "amount");
       if (args.direction !== undefined) {
         if (args.direction !== "credit" && args.direction !== "debit") {
