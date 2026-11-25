@@ -4,6 +4,7 @@ import SectionEyebrow from "@/components/SectionEyebrow";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { CURRENCIES, type CurrencyCode } from "@/lib/currency";
+import { listConnections, type ConnectionRow } from "@/lib/data/connections";
 import {
   inviteUserByEmail,
   listHouseholdMembers,
@@ -187,6 +188,134 @@ function SharingSection() {
   );
 }
 
+// Only banks confirmed reachable via Enable Banking's /aspsps for this app are listed here -
+// Klarna and Revolut show on Enable Banking's own dashboard but return zero results from the
+// actual API (see BANK_CONNECTIONS_RESEARCH.md §6a), pending a reply from their support team.
+const BANK_OPTIONS = [
+  { label: "Nordea (Sweden)", aspspName: "Nordea", aspspCountry: "SE" },
+  { label: "Novo Banco (Portugal)", aspspName: "Novo Banco", aspspCountry: "PT" },
+];
+
+function daysUntil(iso: string): number {
+  const today = new Date();
+  const target = new Date(iso);
+  return Math.round((target.getTime() - today.getTime()) / 86400000);
+}
+
+function ConnectedAccountsSection() {
+  const { session } = useAuth();
+  const [connections, setConnections] = useState<ConnectionRow[] | null>(null);
+  const [error, setError] = useState("");
+  const [selectedBank, setSelectedBank] = useState(0);
+  const [connecting, setConnecting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
+
+  const load = () => {
+    listConnections()
+      .then(setConnections)
+      .catch(() => setError("Could not load connected accounts."));
+  };
+
+  useEffect(load, [session]);
+
+  async function connectBank() {
+    if (!session) return;
+    setConnecting(true);
+    setError("");
+    try {
+      const bank = BANK_OPTIONS[selectedBank];
+      const res = await fetch("/api/connections/enablebanking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ aspspName: bank.aspspName, aspspCountry: bank.aspspCountry, psuType: "personal" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        setError(data.error ?? "Could not start the bank connection.");
+        return;
+      }
+      window.location.href = data.url;
+    } catch {
+      setError("Could not reach the server.");
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function disconnect(id: string) {
+    if (!session) return;
+    setDisconnecting(id);
+    try {
+      await fetch(`/api/connections/${id}`, { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      load();
+    } finally {
+      setDisconnecting(null);
+    }
+  }
+
+  return (
+    <section className="panel settings-panel">
+      <h2 className="oauth-title">Connected accounts</h2>
+      <p className="oauth-copy">
+        Banks and crypto accounts synced into your ledger automatically. Read-only - nothing here can move money.
+      </p>
+      {error && <p className="auth-error">{error}</p>}
+      {!error && !connections && <p className="auth-notice">Loading…</p>}
+      {connections && connections.length === 0 && <p className="auth-notice">No accounts connected yet.</p>}
+      {connections && connections.length > 0 && (
+        <ul className="connections-list">
+          {connections.map((connection) => {
+            const expiry = connection.consent_expires_at ? daysUntil(connection.consent_expires_at) : null;
+            return (
+              <li key={connection.id} className="connections-row">
+                <div>
+                  <strong>{connection.institution_name ?? connection.provider}</strong>
+                  <p className="connections-meta">
+                    {connection.status === "revoked"
+                      ? "Disconnected"
+                      : expiry !== null
+                        ? expiry > 0
+                          ? `Connected · expires in ${expiry} days`
+                          : "Connected · consent expired, reconnect to keep syncing"
+                        : "Connected"}
+                  </p>
+                </div>
+                {connection.status !== "revoked" && (
+                  <button
+                    type="button"
+                    className="button secondary compact"
+                    onClick={() => disconnect(connection.id)}
+                    disabled={disconnecting === connection.id}
+                  >
+                    {disconnecting === connection.id ? "Disconnecting…" : "Disconnect"}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <h3 className="connections-meta">Connect a bank</h3>
+      <div className="settings-form">
+        <label>
+          Institution
+          <select value={selectedBank} onChange={(event) => setSelectedBank(Number(event.target.value))}>
+            {BANK_OPTIONS.map((bank, index) => (
+              <option key={bank.aspspName} value={index}>
+                {bank.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="button primary compact" onClick={connectBank} disabled={connecting}>
+          {connecting ? "Connecting…" : "Connect bank"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function ConnectedAppsSection() {
   const { session } = useAuth();
   const [connections, setConnections] = useState<Connection[] | null>(null);
@@ -271,6 +400,7 @@ export default function SettingsView() {
         <ProfileSection />
         <PreferencesSection />
         <SharingSection />
+        <ConnectedAccountsSection />
         <ConnectedAppsSection />
       </div>
     </div>

@@ -1,6 +1,6 @@
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import AdminView from "@/components/AdminView";
@@ -483,6 +483,28 @@ export default function Home() {
     setNotice(message);
     window.setTimeout(() => setNotice(""), 2600);
   };
+
+  // Enable Banking redirects the browser straight back to "/" after consent (see
+  // api/connections/[action].ts) - pick that up here, surface it, then clean the URL so a reload
+  // doesn't re-show the same toast.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const success = params.get("connection");
+    const connectionError = params.get("connection_error");
+    if (!success && !connectionError) return;
+
+    if (success) {
+      notify("Bank connected");
+      setActiveSection("settings");
+      refetch();
+    } else if (connectionError) {
+      notify(connectionError);
+      setActiveSection("settings");
+    }
+    window.history.replaceState({}, "", window.location.pathname);
+    // Only ever needs to run once, right after the redirect lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addAccount = async (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => {
     if (!user || !householdId) return;
