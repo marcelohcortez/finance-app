@@ -11,6 +11,7 @@ export type AccountRow = {
   currency: string;
   current_balance: number;
   institution: string | null;
+  reference_prices: Record<string, number> | null;
   created_at: string;
 };
 
