@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getCurrentUserId } from "../_lib/auth.js";
-import { closeSession, exchangeCode, signState, startAuthorization, verifyState } from "../_lib/enablebanking.js";
+import { closeSession, exchangeCode, listAspsps, signState, startAuthorization, verifyState } from "../_lib/enablebanking.js";
 import { householdIdForUser } from "../_lib/mcp.js";
 import { decryptSecret, encryptSecret } from "../_lib/secretBox.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
@@ -111,6 +111,23 @@ async function handleEnablebankingCallback(req: VercelRequest, res: VercelRespon
   }
 }
 
+// Looks up Enable Banking's own exact aspsp name/country for a given country - exists because
+// guessing the exact string (e.g. "Novo Banco" vs whatever Enable Banking actually calls it)
+// twice already produced a "wrong ASPSP"/404-style rejection instead of a working connection.
+// No auth check: this just lists which banks exist in a country (the same public information
+// Enable Banking's own docs list), nothing account- or household-specific.
+async function handleListAspsps(req: VercelRequest, res: VercelResponse) {
+  const country = typeof req.query.country === "string" ? req.query.country : "";
+  if (!country) return res.status(400).json({ error: "country is required" });
+
+  try {
+    const aspsps = await listAspsps(country);
+    return res.status(200).json({ aspsps: aspsps.map((a) => ({ name: a.name, country: a.country, psu_types: a.psu_types })) });
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : "Enable Banking request failed" });
+  }
+}
+
 // Provider-agnostic: works the same for enablebanking and (once built) coinbase connections.
 async function handleDisconnect(req: VercelRequest, res: VercelResponse, connectionId: string) {
   const userId = await getCurrentUserId(req);
@@ -152,6 +169,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "POST") return handleEnablebankingStart(req, res);
     if (req.method === "GET") return handleEnablebankingCallback(req, res);
     res.setHeader("Allow", "GET, POST");
+    return res.status(405).end();
+  }
+
+  if (action === "aspsps") {
+    if (req.method === "GET") return handleListAspsps(req, res);
+    res.setHeader("Allow", "GET");
     return res.status(405).end();
   }
 
