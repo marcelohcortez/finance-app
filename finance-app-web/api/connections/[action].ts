@@ -64,7 +64,7 @@ async function handleEnablebankingCallback(req: VercelRequest, res: VercelRespon
   const { code, state, error, error_description } = req.query as Record<string, string | undefined>;
 
   if (error) {
-    return res.redirect(302, `/?connection_error=${encodeURIComponent(error_description ?? error)}`);
+    return res.redirect(302, `/settings?connection_error=${encodeURIComponent(error_description ?? error)}`);
   }
   if (!code || !state) {
     return res.status(400).send("Missing code or state");
@@ -107,9 +107,9 @@ async function handleEnablebankingCallback(req: VercelRequest, res: VercelRespon
       if (linksError) throw new Error(linksError.message);
     }
 
-    return res.redirect(302, "/?connection=success");
+    return res.redirect(302, "/settings?connection=success");
   } catch (err) {
-    return res.redirect(302, `/?connection_error=${encodeURIComponent(err instanceof Error ? err.message : "Connection failed")}`);
+    return res.redirect(302, `/settings?connection_error=${encodeURIComponent(err instanceof Error ? err.message : "Connection failed")}`);
   }
 }
 
