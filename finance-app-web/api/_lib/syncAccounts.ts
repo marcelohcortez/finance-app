@@ -112,7 +112,7 @@ async function upsertLocalAccount(input: AccountUpsertInput): Promise<string> {
   if (input.existingLocalAccountId) {
     await supabaseAdmin
       .from("accounts")
-      .update({ current_balance: input.balance, reference_prices: input.referencePrices ?? null })
+      .update({ name: input.name, current_balance: input.balance, reference_prices: input.referencePrices ?? null })
       .eq("id", input.existingLocalAccountId);
     return input.existingLocalAccountId;
   }
@@ -268,7 +268,10 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
       userId: ownerUserId,
       existingLocalAccountId: link.local_account_id,
       linkId: link.id,
-      name: account.name,
+      // Coinbase's own account.name is locale-dependent and inconsistent ("DOGE Wallet" in
+      // English, "Cartera de BTC" in Spanish) - the currency ticker is a cleaner, stable display
+      // name and matches how the dashboard already labels crypto elsewhere (BTC, ETH, ...).
+      name: account.currency.code,
       type: "crypto",
       currency: account.currency.code,
       balance: Number(account.balance.amount),

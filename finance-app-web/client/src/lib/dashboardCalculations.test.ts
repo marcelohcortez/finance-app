@@ -7,10 +7,12 @@ import {
   accountDisplayValue,
   accountsTotal,
   daysUntilDate,
+  investedTotal,
   investmentCost,
   investmentValue,
   investmentsTotalCost,
   investmentsTotalValue,
+  liquidAccountsTotal,
   monthlyCashflow,
   spendingByCategory,
 } from "./dashboardCalculations";
@@ -96,6 +98,28 @@ describe("accountsTotal", () => {
       account({ type: "crypto", current_balance: 0.5, reference_prices: { EUR: 50000 } }),
     ];
     expect(accountsTotal(accounts, "EUR")).toBe(25100);
+  });
+});
+
+describe("liquidAccountsTotal / investedTotal", () => {
+  const accounts = [
+    account({ type: "bank", current_balance: 1000 }),
+    account({ type: "cash", current_balance: 200 }),
+    account({ type: "crypto", current_balance: 0.5, reference_prices: { EUR: 50000 } }),
+  ];
+  const investments = [investment({ quantity: 2, current_price: 150, purchase_price: 100 })];
+
+  it("liquidAccountsTotal excludes crypto accounts", () => {
+    expect(liquidAccountsTotal(accounts, "EUR")).toBe(1200);
+  });
+
+  it("investedTotal sums converted crypto accounts and the investments table", () => {
+    expect(investedTotal(accounts, investments, "EUR")).toBe(25000 + 300);
+  });
+
+  it("both return 0 for empty input", () => {
+    expect(liquidAccountsTotal([], "EUR")).toBe(0);
+    expect(investedTotal([], [], "EUR")).toBe(0);
   });
 });
 

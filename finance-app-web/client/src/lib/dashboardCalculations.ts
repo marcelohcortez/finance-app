@@ -31,6 +31,23 @@ export const accountDisplayValue = (account: AccountRow, displayCurrency: string
 export const accountsTotal = (accounts: AccountRow[], displayCurrency: string) =>
   accounts.reduce((sum, account) => sum + accountDisplayValue(account, displayCurrency), 0);
 
+// "Usable money" - everyday accounts you'd actually spend from, as opposed to money that's
+// invested (crypto counts as invested even though it lives in the accounts table, not the
+// investments one - see investedTotal).
+export const liquidAccountsTotal = (accounts: AccountRow[], displayCurrency: string) =>
+  accounts.filter((account) => account.type !== "crypto").reduce((sum, account) => sum + accountDisplayValue(account, displayCurrency), 0);
+
+// Crypto accounts (Coinbase, synced with no cost-basis data - just a live balance) plus the
+// investments table (BTC/ETH/SNOW-style positions with a tracked purchase price) - both are
+// "invested" money from a net-worth point of view, just represented differently depending on
+// whether this app knows what you originally paid for it.
+export const investedTotal = (accounts: AccountRow[], investments: InvestmentRow[], displayCurrency: string) => {
+  const cryptoAccounts = accounts
+    .filter((account) => account.type === "crypto")
+    .reduce((sum, account) => sum + accountDisplayValue(account, displayCurrency), 0);
+  return cryptoAccounts + investmentsTotalValue(investments);
+};
+
 export const investmentValue = (investment: InvestmentRow) => investment.quantity * investment.current_price;
 export const investmentCost = (investment: InvestmentRow) => investment.quantity * investment.purchase_price;
 
