@@ -9,6 +9,8 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import OAuthAuthorize from "./pages/OAuthAuthorize";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
 
 function ProtectedHome() {
   const { user, loading } = useAuth();
@@ -40,6 +42,10 @@ function Router() {
       <Route path={"/settings"}><Redirect to="/" /></Route>
       <Route path={"/admin"}><Redirect to="/" /></Route>
       <Route path={"/oauth/authorize"} component={OAuthAuthorize} />
+      {/* Public - no auth check. Enable Banking's review process and bank consent screens need
+          to open these without being signed into the app. */}
+      <Route path={"/privacy"} component={Privacy} />
+      <Route path={"/terms"} component={Terms} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

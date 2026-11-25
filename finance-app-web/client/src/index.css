@@ -356,6 +356,20 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .auth-card .button:disabled { opacity: .6; cursor: not-allowed; }
 .auth-error { margin: 0; color: #b4473a; font-size: 12px; }
 .auth-notice { margin: 0; color: var(--blue); font-size: 12px; }
+
+.legal-page { min-height: 100vh; padding: 48px 20px; background: var(--parchment); }
+.legal-card { max-width: 680px; margin: 0 auto; padding: 40px 44px 48px; border-radius: 10px; background: var(--paper); box-shadow: 0 25px 80px rgba(9, 35, 30, .08); }
+.legal-card .brand-lockup { color: var(--pine); margin-bottom: 30px; }
+.legal-card h1 { margin: 0 0 6px; font: 400 36px/1.05 "DM Serif Display", Georgia, serif; letter-spacing: -.03em; color: var(--pine); }
+.legal-updated { margin: 0 0 28px; color: var(--ink-muted); font: 10px "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; }
+.legal-card h2 { margin: 26px 0 10px; font: 400 20px/1.2 "DM Serif Display", Georgia, serif; letter-spacing: -.02em; color: var(--pine); }
+.legal-card p, .legal-card li { margin: 0 0 12px; color: var(--pine); font-size: 14px; line-height: 1.65; }
+.legal-card ul { margin: 0 0 12px; padding-left: 20px; }
+.legal-back { display: inline-block; margin-top: 10px; }
+@media (max-width: 540px) {
+  .legal-card { padding: 28px 22px 36px; }
+  .legal-card h1 { font-size: 28px; }
+}
 .oauth-title { margin: 0 0 4px; color: var(--pine); font: 18px "DM Serif Display", Georgia, serif; }
 .oauth-copy { margin: 10px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 .oauth-actions { display: flex; gap: 10px; margin-top: 20px; }
