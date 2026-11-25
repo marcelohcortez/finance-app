@@ -369,7 +369,7 @@ function InvestmentModal({
             <label>Time (optional)<input type="time" value={purchaseTime} onChange={(event) => setPurchaseTime(event.target.value)} /></label>
           </div>
           <p className="connections-meta">
-            There's no live price feed yet, so this starts valued at your purchase price (no gain/loss) until prices are updated.
+            Starts valued at your purchase price (no gain/loss shown yet) - the current price updates automatically within a few hours, then gain/loss is tracked from there.
           </p>
           <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add investment</button></div>
         </form>
