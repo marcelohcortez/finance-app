@@ -1,17 +1,19 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getCurrentUserId } from "../_lib/auth.js";
+import { getCurrentAdmin } from "../_lib/auth.js";
 import { findClient, issueCode, publicBaseUrl, str } from "../_lib/oauth.js";
 
 // Called by the consent page (same origin) when the signed-in user clicks Allow or Deny.
 // Returns the URL to send the browser to: the app's redirect URI with ?code= (or ?error=).
+// Only admins may connect apps: this is the only place access codes are issued.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).end();
   }
 
-  const userId = await getCurrentUserId(req);
-  if (!userId) return res.status(401).json({ error: "unauthorized" });
+  const admin = await getCurrentAdmin(req);
+  if (!admin) return res.status(403).json({ error: "forbidden", error_description: "Only admins can connect apps." });
+  const userId = admin.userId;
 
   const p = (req.body ?? {}) as Record<string, unknown>;
   const clientId = str(p.client_id);

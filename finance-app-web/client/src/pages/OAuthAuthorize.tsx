@@ -15,6 +15,7 @@ function redirectHost(redirectUri: string | undefined): string {
 // Shown when an app (such as claude.ai) asks to connect to the user's finance data via MCP.
 export default function OAuthAuthorize() {
   const { session, loading } = useAuth();
+  const isAdmin = session?.user?.app_metadata?.role === "admin";
   const [, setLocation] = useLocation();
   const [params, setParams] = useState<Params | null>(null);
   const [clientName, setClientName] = useState("");
@@ -32,6 +33,7 @@ export default function OAuthAuthorize() {
       setLocation(`/login?next=${encodeURIComponent(back)}`);
       return;
     }
+    if (!isAdmin) return;
 
     const query = new URLSearchParams({ client_id: params.client_id ?? "", redirect_uri: params.redirect_uri ?? "" });
     fetch(`/api/oauth/client?${query}`)
@@ -44,7 +46,7 @@ export default function OAuthAuthorize() {
         setClientName(data.client_name);
       })
       .catch(() => setError("Could not reach the server."));
-  }, [loading, session, params, setLocation]);
+  }, [loading, session, isAdmin, params, setLocation]);
 
   async function decide(decision: "allow" | "deny") {
     if (!params || !session) return;
@@ -77,8 +79,11 @@ export default function OAuthAuthorize() {
         </div>
         <h1 className="oauth-title">Connect an app</h1>
         {error && <p className="auth-error">{error}</p>}
-        {!error && !clientName && <p className="auth-notice">Loading…</p>}
-        {clientName && (
+        {!loading && session && !isAdmin && (
+          <p className="auth-error">Only an admin can connect apps to your finance data.</p>
+        )}
+        {!error && !clientName && session && isAdmin && <p className="auth-notice">Loading…</p>}
+        {clientName && isAdmin && (
           <>
             <p className="oauth-copy">
               <strong>{clientName}</strong> wants to view and change your accounts, transactions, bills and
