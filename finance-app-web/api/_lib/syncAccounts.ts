@@ -12,7 +12,16 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
+export type SyncResult = {
+  connectionId: string;
+  accountsSynced: number;
+  transactionsSynced: number;
+  // TEMPORARY - Marcelo's real Novo Banco balances (~5 EUR main, 500+ EUR savings) don't match
+  // what synced (0.00, 159.29) for either account. Need the actual raw GET
+  // /accounts/{uid}/balances response per account - pickPrimaryBalance may be choosing the wrong
+  // balance_type - rather than guess at the fix. Remove once resolved.
+  rawBalances?: unknown;
+};
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -230,8 +239,10 @@ export async function syncEnableBankingConnection(connection: {
   }
 
   let transactionsSynced = 0;
+  const rawBalances: Record<string, unknown> = {};
   for (const link of links ?? []) {
     const balances = await getBalances(link.external_account_id);
+    rawBalances[link.external_account_id] = balances;
     const balance = pickPrimaryBalance(balances);
 
     const metadata = link.raw_metadata as { name?: string; product?: string } | null;
@@ -258,7 +269,7 @@ export async function syncEnableBankingConnection(connection: {
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawBalances };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
