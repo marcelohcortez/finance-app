@@ -36,17 +36,24 @@ function LoginRoute() {
 function Router() {
   return (
     <Switch>
-      <Route path={"/"} component={ProtectedHome} />
       <Route path={"/login"} component={LoginRoute} />
-      {/* Settings and Admin are sections inside Home now, not separate pages - redirect anyone with an old link. */}
-      <Route path={"/settings"}><Redirect to="/" /></Route>
-      <Route path={"/admin"}><Redirect to="/" /></Route>
       <Route path={"/oauth/authorize"} component={OAuthAuthorize} />
       {/* Public - no auth check. Enable Banking's review process and bank consent screens need
           to open these without being signed into the app. */}
       <Route path={"/privacy"} component={Privacy} />
       <Route path={"/terms"} component={Terms} />
       <Route path={"/404"} component={NotFound} />
+      {/* The dashboard's own tabs, each a real URL (so a refresh/bookmark/back-button stays on the
+          same tab instead of always landing on Overview) - Home.tsx reads which one from the path
+          itself via wouter's useLocation, these routes just need to all resolve to it. Keep this
+          list in sync with the `section` values in Home.tsx's navItems/selectSection. */}
+      <Route path={"/"} component={ProtectedHome} />
+      <Route path={"/accounts"} component={ProtectedHome} />
+      <Route path={"/bills"} component={ProtectedHome} />
+      <Route path={"/investments"} component={ProtectedHome} />
+      <Route path={"/tips"} component={ProtectedHome} />
+      <Route path={"/settings"} component={ProtectedHome} />
+      <Route path={"/admin"} component={ProtectedHome} />
       {/* Final fallback route */}
       <Route component={NotFound} />
     </Switch>

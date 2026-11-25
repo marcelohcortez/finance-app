@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { LucideIcon } from "lucide-react";
+import { useLocation } from "wouter";
 import AdminView from "@/components/AdminView";
 import InvitesBell from "@/components/InvitesBell";
 import ProfileMenu from "@/components/ProfileMenu";
@@ -68,6 +69,11 @@ const navItems: { label: string; icon: LucideIcon; section: string }[] = [
   { label: "Bills", icon: CalendarDays, section: "bills" },
   { label: "Investments", icon: TrendingUp, section: "investments" },
 ];
+
+// Sections reachable by URL but not listed in navItems above (each has its own nav trigger
+// elsewhere - Financial tips, the profile menu's Settings/Admin links) - only needed so the
+// topbar breadcrumb shows the right title instead of falling back to "Overview" for these.
+const EXTRA_PAGE_TITLES: Record<string, string> = { tips: "Financial tips", settings: "Settings", admin: "Admin" };
 
 const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   bank: "Bank",
@@ -657,7 +663,10 @@ export default function Home() {
   const financeData = useFinanceData();
   const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions, setInvestments } = financeData;
 
-  const [activeSection, setActiveSection] = useState("overview");
+  // The active tab lives in the URL (not just component state) so a refresh, bookmark, or back-
+  // button stays on the same tab instead of always landing back on Overview.
+  const [location, setLocation] = useLocation();
+  const activeSection = location === "/" ? "overview" : location.slice(1);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
@@ -665,10 +674,13 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
 
-  const pageTitle = useMemo(() => navItems.find((item) => item.section === activeSection)?.label ?? "Overview", [activeSection]);
+  const pageTitle = useMemo(
+    () => navItems.find((item) => item.section === activeSection)?.label ?? EXTRA_PAGE_TITLES[activeSection] ?? "Overview",
+    [activeSection],
+  );
 
   const selectSection = (section: string) => {
-    setActiveSection(section);
+    setLocation(section === "overview" ? "/" : `/${section}`);
     setMobileNavOpen(false);
   };
 
@@ -677,9 +689,10 @@ export default function Home() {
     window.setTimeout(() => setNotice(""), 2600);
   };
 
-  // Enable Banking redirects the browser straight back to "/" after consent (see
+  // Enable Banking redirects the browser straight back to "/settings" after consent (see
   // api/connections/[action].ts) - pick that up here, surface it, then clean the URL so a reload
-  // doesn't re-show the same toast.
+  // doesn't re-show the same toast. The URL already puts us on the right tab, so this only needs
+  // to show the toast and strip the query string, not navigate anywhere.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const success = params.get("connection");
@@ -688,11 +701,9 @@ export default function Home() {
 
     if (success) {
       notify("Bank connected");
-      setActiveSection("settings");
       refetch();
     } else if (connectionError) {
       notify(connectionError);
-      setActiveSection("settings");
     }
     window.history.replaceState({}, "", window.location.pathname);
     // Only ever needs to run once, right after the redirect lands.
