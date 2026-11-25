@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useFinanceData } from "@/hooks/useFinanceData";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
+  accountDisplayValue,
   accountsTotal,
   BILL_CATEGORY_COLORS,
   daysUntilDate,
@@ -81,6 +82,24 @@ const ASSET_NAMES: Record<string, string> = { BTC: "Bitcoin", ETH: "Ethereum", S
 const currentMonthLabel = () => new Date().toLocaleDateString("en-GB", { month: "long" }).toUpperCase();
 
 const formatTransactionDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+
+// Trims trailing zeros (0.21996825 BTC stays as-is; 0.50000000 shows as 0.5) rather than always
+// padding to 8 places.
+const formatCryptoQuantity = (value: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 }).format(value);
+
+function AccountValue({ account }: { account: AccountRow }) {
+  const { formatCurrency, currency } = useCurrencyFormatter();
+  if (account.type !== "crypto") {
+    return <strong className="account-value">{formatCurrency(account.current_balance)}</strong>;
+  }
+  const hasRate = typeof account.reference_prices?.[currency] === "number";
+  return (
+    <div className="account-value">
+      <strong>{formatCryptoQuantity(account.current_balance)} {account.currency}</strong>
+      <span className="connections-meta">{hasRate ? `≈ ${formatCurrency(accountDisplayValue(account, currency))}` : "Price pending next sync"}</span>
+    </div>
+  );
+}
 
 function BrandMark() {
   return (
@@ -370,7 +389,7 @@ function Overview({
   onSelectSection: (section: string) => void;
   onNotice: (message: string) => void;
 }) {
-  const { formatCurrency } = useCurrencyFormatter();
+  const { formatCurrency, currency } = useCurrencyFormatter();
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
   const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
   const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
@@ -379,7 +398,7 @@ function Overview({
   const totalInvestmentValue = investmentsTotalValue(investments);
   const totalInvestmentCost = investmentsTotalCost(investments);
   const totalGain = totalInvestmentValue - totalInvestmentCost;
-  const totalAssets = accountsTotal(accounts) + totalInvestmentValue;
+  const totalAssets = accountsTotal(accounts, currency) + totalInvestmentValue;
   const monthlyIncome = cashflow[cashflow.length - 1]?.income ?? 0;
   const monthlySpending = cashflow[cashflow.length - 1]?.spending ?? 0;
   const today = useMemo(() => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }), []);
@@ -406,7 +425,7 @@ function Overview({
       <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
 
       <div className="content-grid lower-grid">
-        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{accounts.length === 0 ? <p className="auth-notice">No accounts yet. Add one from the Accounts tab.</p> : accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><strong className="account-value">{formatCurrency(account.current_balance)}</strong></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts))}</strong></div></section>
+        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{accounts.length === 0 ? <p className="auth-notice">No accounts yet. Add one from the Accounts tab.</p> : accounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></section>
         <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={accountsById.get(transaction.account_id)?.name ?? "Unknown account"} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
@@ -420,11 +439,11 @@ function AccountsView({ accounts, onOpenAccountModal }: { accounts: AccountRow[]
   return (
     <div className="section-view">
       <div className="view-heading"><div><SectionEyebrow>ACCOUNTS · {accounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenAccountModal}><Plus size={16} /> Add account</button></div>
-      <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accountsTotal(accounts))}</strong></div></div>
+      <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></div>
       {accounts.length === 0 ? (
         <p className="auth-notice">No accounts yet. Add your first one to start tracking real balances.</p>
       ) : (
-        <div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{currency} balance</p></div><strong>{formatCurrency(account.current_balance)}</strong></div>)}</div>
+        <div className="account-detail-list">{accounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{account.type === "crypto" ? account.currency : currency} balance</p></div><AccountValue account={account} /></div>)}</div>
       )}
     </div>
   );

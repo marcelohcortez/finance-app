@@ -8,7 +8,22 @@ vi.mock("./supabaseAdmin", () => ({ supabaseAdmin: {} }));
 vi.mock("./enablebanking", () => ({ getBalances: vi.fn(), getTransactions: vi.fn() }));
 vi.mock("./coinbase", () => ({ listAccounts: vi.fn(), listTransactions: vi.fn() }));
 
-const { mapCoinbaseTransaction, mapEnableBankingTransaction, pickPrimaryBalance } = await import("./syncAccounts");
+const { extractReferencePrices, mapCoinbaseTransaction, mapEnableBankingTransaction, pickPrimaryBalance } = await import("./syncAccounts");
+
+describe("extractReferencePrices", () => {
+  it("keeps only the currencies the app supports, parsed to numbers", () => {
+    const rates = { SEK: "123.45", EUR: "10.5", JPY: "999", GBP: "8" };
+    expect(extractReferencePrices(rates)).toEqual({ SEK: 123.45, EUR: 10.5 });
+  });
+
+  it("drops a currency Coinbase didn't quote a rate for", () => {
+    expect(extractReferencePrices({ USD: "60000" })).toEqual({ USD: 60000 });
+  });
+
+  it("returns an empty object when nothing matches", () => {
+    expect(extractReferencePrices({ JPY: "999" })).toEqual({});
+  });
+});
 
 describe("pickPrimaryBalance", () => {
   it("returns null for an empty list", () => {

@@ -17,8 +17,19 @@ export const BILL_CATEGORY_COLORS: Record<string, string> = {
   Other: "blue",
 };
 
-export const accountsTotal = (accounts: AccountRow[]) =>
-  accounts.reduce((sum, account) => sum + account.current_balance, 0);
+// current_balance is a coin quantity for crypto accounts (e.g. 0.21996825 BTC), not an amount in
+// the household's display currency - reference_prices (set by the sync job from Coinbase's
+// exchange-rates endpoint) converts it; accounts without a matching rate yet (not synced, or the
+// household just switched currencies before the next sync) fall back to the raw balance rather
+// than silently showing nothing.
+export const accountDisplayValue = (account: AccountRow, displayCurrency: string): number => {
+  const rate = account.reference_prices?.[displayCurrency];
+  if (account.type === "crypto" && typeof rate === "number") return account.current_balance * rate;
+  return account.current_balance;
+};
+
+export const accountsTotal = (accounts: AccountRow[], displayCurrency: string) =>
+  accounts.reduce((sum, account) => sum + accountDisplayValue(account, displayCurrency), 0);
 
 export const investmentValue = (investment: InvestmentRow) => investment.quantity * investment.current_price;
 export const investmentCost = (investment: InvestmentRow) => investment.quantity * investment.purchase_price;

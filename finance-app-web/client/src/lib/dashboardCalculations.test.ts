@@ -4,6 +4,7 @@ import type { CategoryRow } from "@/lib/data/categories";
 import type { InvestmentRow } from "@/lib/data/investments";
 import type { TransactionRow } from "@/lib/data/transactions";
 import {
+  accountDisplayValue,
   accountsTotal,
   daysUntilDate,
   investmentCost,
@@ -23,6 +24,7 @@ const account = (overrides: Partial<AccountRow>): AccountRow => ({
   currency: "EUR",
   current_balance: 0,
   institution: null,
+  reference_prices: null,
   created_at: "2026-01-01T00:00:00Z",
   ...overrides,
 });
@@ -58,13 +60,42 @@ const transaction = (overrides: Partial<TransactionRow>): TransactionRow => ({
   ...overrides,
 });
 
+describe("accountDisplayValue", () => {
+  it("returns the raw balance for a non-crypto account", () => {
+    expect(accountDisplayValue(account({ type: "bank", current_balance: 100 }), "SEK")).toBe(100);
+  });
+
+  it("converts a crypto quantity using its reference price for the display currency", () => {
+    const btc = account({ type: "crypto", current_balance: 0.5, reference_prices: { SEK: 600000, USD: 60000 } });
+    expect(accountDisplayValue(btc, "USD")).toBe(30000);
+    expect(accountDisplayValue(btc, "SEK")).toBe(300000);
+  });
+
+  it("falls back to the raw balance when there's no rate for the display currency yet", () => {
+    const btc = account({ type: "crypto", current_balance: 0.5, reference_prices: { USD: 60000 } });
+    expect(accountDisplayValue(btc, "BRL")).toBe(0.5);
+  });
+
+  it("falls back to the raw balance when reference_prices is null", () => {
+    expect(accountDisplayValue(account({ type: "crypto", current_balance: 0.5, reference_prices: null }), "USD")).toBe(0.5);
+  });
+});
+
 describe("accountsTotal", () => {
   it("sums balances across accounts", () => {
-    expect(accountsTotal([account({ current_balance: 100 }), account({ current_balance: 50 })])).toBe(150);
+    expect(accountsTotal([account({ current_balance: 100 }), account({ current_balance: 50 })], "EUR")).toBe(150);
   });
 
   it("returns 0 for no accounts", () => {
-    expect(accountsTotal([])).toBe(0);
+    expect(accountsTotal([], "EUR")).toBe(0);
+  });
+
+  it("converts crypto accounts before summing alongside fiat ones", () => {
+    const accounts = [
+      account({ type: "bank", current_balance: 100 }),
+      account({ type: "crypto", current_balance: 0.5, reference_prices: { EUR: 50000 } }),
+    ];
+    expect(accountsTotal(accounts, "EUR")).toBe(25100);
   });
 });
 

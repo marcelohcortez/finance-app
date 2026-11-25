@@ -57,6 +57,15 @@ export async function listAccounts(): Promise<CoinbaseAccount[]> {
   return data.data ?? [];
 }
 
+// Public market-data endpoint: the price of 1 unit of `currency` in every fiat currency Coinbase
+// quotes (not just majors - confirmed to include SEK and BRL, not just EUR/USD). Lets the app
+// convert a coin quantity to the household's selected display currency directly, with no separate
+// USD-as-an-intermediate FX step.
+export async function getExchangeRates(currency: string): Promise<Record<string, string>> {
+  const data = await cbFetch<{ data?: { rates?: Record<string, string> } }>("GET", `/v2/exchange-rates?currency=${encodeURIComponent(currency)}`);
+  return data.data?.rates ?? {};
+}
+
 export type CoinbaseTransaction = {
   id: string;
   type: string;

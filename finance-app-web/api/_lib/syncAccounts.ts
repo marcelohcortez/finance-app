@@ -1,6 +1,15 @@
-import { listAccounts as listCoinbaseAccounts, listTransactions as listCoinbaseTransactions, type CoinbaseTransaction } from "./coinbase.js";
+import {
+  getExchangeRates,
+  listAccounts as listCoinbaseAccounts,
+  listTransactions as listCoinbaseTransactions,
+  type CoinbaseTransaction,
+} from "./coinbase.js";
 import { getBalances, getTransactions } from "./enablebanking.js";
 import { supabaseAdmin } from "./supabaseAdmin.js";
+
+// Must match client/src/lib/currency.ts's CurrencyCode - duplicated rather than shared since api/
+// and client/src are separate build contexts.
+const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
 export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
 export type SyncError = { connectionId: string; message: string };
@@ -31,6 +40,19 @@ export function pickPrimaryBalance(
 // Returns null for zero-amount entries (Coinbase's transaction history includes non-monetary
 // events - e.g. pending requests - that aren't real money movements) since the transactions table
 // requires amount > 0, same as a real deposit/withdrawal/trade would.
+// Keeps only the currencies this app actually offers (see SUPPORTED_CURRENCIES), parsed to
+// numbers, dropping anything Coinbase didn't quote a rate for.
+export function extractReferencePrices(rates: Record<string, string>): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const currency of SUPPORTED_CURRENCIES) {
+    const rate = rates[currency];
+    if (rate === undefined) continue;
+    const parsed = Number(rate);
+    if (!Number.isNaN(parsed)) result[currency] = parsed;
+  }
+  return result;
+}
+
 export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTransaction | null {
   const amount = Number(tx.amount.amount);
   if (amount === 0) return null;
@@ -83,11 +105,15 @@ type AccountUpsertInput = {
   balance: number;
   institution: string | null;
   source: "enablebanking" | "coinbase";
+  referencePrices?: Record<string, number>;
 };
 
 async function upsertLocalAccount(input: AccountUpsertInput): Promise<string> {
   if (input.existingLocalAccountId) {
-    await supabaseAdmin.from("accounts").update({ current_balance: input.balance }).eq("id", input.existingLocalAccountId);
+    await supabaseAdmin
+      .from("accounts")
+      .update({ current_balance: input.balance, reference_prices: input.referencePrices ?? null })
+      .eq("id", input.existingLocalAccountId);
     return input.existingLocalAccountId;
   }
 
@@ -102,6 +128,7 @@ async function upsertLocalAccount(input: AccountUpsertInput): Promise<string> {
       current_balance: input.balance,
       institution: input.institution,
       source: input.source,
+      reference_prices: input.referencePrices ?? null,
     })
     .select("id")
     .single();
@@ -227,6 +254,15 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
   let transactionsSynced = 0;
   for (const account of accounts) {
     const link = await getOrCreateLink(connection.id, householdId, account.id, account);
+
+    let referencePrices: Record<string, number> | undefined;
+    try {
+      referencePrices = extractReferencePrices(await getExchangeRates(account.currency.code));
+    } catch {
+      // Not fatal - the balance itself still syncs, just without a converted-value display
+      // until the next run.
+    }
+
     const accountId = await upsertLocalAccount({
       householdId,
       userId: ownerUserId,
@@ -238,6 +274,7 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
       balance: Number(account.balance.amount),
       institution: "Coinbase",
       source: "coinbase",
+      referencePrices,
     });
 
     const { transactions } = await listCoinbaseTransactions(account.id);
