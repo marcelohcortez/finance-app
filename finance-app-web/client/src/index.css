@@ -231,6 +231,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .account-main strong { font-size: 11px; }
 .account-main span { color: var(--ink-muted); font-size: 10px; }
 .account-value { font: 11px "IBM Plex Mono", monospace; }
+.account-value strong { font-size: 12px; }
+.crypto-quantity { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 9px; }
 .account-accent { width: 4px; height: 24px; position: absolute; left: -27px; border-radius: 0 3px 3px 0; background: var(--blue); }
 .account-accent.coral { background: var(--coral); }
 .account-accent.lime { background: var(--lime); }
@@ -278,7 +280,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .account-detail h3, .investment-detail h3 { margin: 0; font: 400 21px/1 "DM Serif Display", Georgia, serif; letter-spacing: -.02em; }
 .account-detail p, .investment-detail p { margin: 0; color: var(--ink-muted); font-size: 10px; }
 .account-detail > strong, .account-detail > .account-value { margin-left: auto; font: 19px "IBM Plex Mono", monospace; text-align: right; }
-.account-detail > .account-value .connections-meta { font: 10px "Manrope", system-ui, sans-serif; }
+.account-detail > .account-value strong { font-size: 21px; }
+.account-detail > .account-value .crypto-quantity { font-size: 11px; }
 .empty-hint, .rolled-over { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 18px 20px; border: 1px dashed #c9cfc3; background: rgba(255,253,249,.46); }
 .empty-hint > svg, .rolled-icon { width: 31px; height: 31px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; background: var(--lime); color: var(--pine); }
 .empty-hint > div, .rolled-over > div:nth-child(2) { flex: 1; }

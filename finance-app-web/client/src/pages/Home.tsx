@@ -17,10 +17,12 @@ import {
   accountsTotal,
   BILL_CATEGORY_COLORS,
   daysUntilDate,
+  investedTotal,
   investmentCost,
   investmentValue,
   investmentsTotalCost,
   investmentsTotalValue,
+  liquidAccountsTotal,
   monthlyCashflow,
   spendingByCategory,
 } from "@/lib/dashboardCalculations";
@@ -95,8 +97,8 @@ function AccountValue({ account }: { account: AccountRow }) {
   const hasRate = typeof account.reference_prices?.[currency] === "number";
   return (
     <div className="account-value">
-      <strong>{formatCryptoQuantity(account.current_balance)} {account.currency}</strong>
-      <span className="connections-meta">{hasRate ? `≈ ${formatCurrency(accountDisplayValue(account, currency))}` : "Price pending next sync"}</span>
+      <strong>{hasRate ? formatCurrency(accountDisplayValue(account, currency)) : "Price pending"}</strong>
+      <span className="crypto-quantity">{formatCryptoQuantity(account.current_balance)} {account.currency}</span>
     </div>
   );
 }
@@ -398,7 +400,9 @@ function Overview({
   const totalInvestmentValue = investmentsTotalValue(investments);
   const totalInvestmentCost = investmentsTotalCost(investments);
   const totalGain = totalInvestmentValue - totalInvestmentCost;
-  const totalAssets = accountsTotal(accounts, currency) + totalInvestmentValue;
+  const liquid = liquidAccountsTotal(accounts, currency);
+  const invested = investedTotal(accounts, investments, currency);
+  const totalAssets = liquid + invested;
   const monthlyIncome = cashflow[cashflow.length - 1]?.income ?? 0;
   const monthlySpending = cashflow[cashflow.length - 1]?.spending ?? 0;
   const today = useMemo(() => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }), []);
@@ -408,7 +412,13 @@ function Overview({
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
-        <div className="portfolio-total"><span className="mono-label">TOTAL PORTFOLIO</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
+        <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
+      </section>
+
+      <section className="metric-strip" aria-label="Net worth breakdown">
+        <div className="metric-card"><span className="metric-label">USABLE MONEY</span><strong>{formatCurrency(liquid, 0)}</strong><span className="metric-trend">Bank, wallet, and cash accounts</span></div>
+        <div className="metric-card"><span className="metric-label">INVESTED</span><strong>{formatCurrency(invested, 0)}</strong><span className="metric-trend">Crypto and tracked positions, at today’s price</span></div>
+        <div className="metric-card accent-card"><span className="metric-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="metric-trend">Usable + invested</span></div>
       </section>
 
       <section className="metric-strip" aria-label="Monthly summary">
