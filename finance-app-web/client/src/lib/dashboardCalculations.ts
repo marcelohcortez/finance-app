@@ -45,16 +45,26 @@ export const investedTotal = (accounts: AccountRow[], investments: InvestmentRow
   const cryptoAccounts = accounts
     .filter((account) => account.type === "crypto")
     .reduce((sum, account) => sum + accountDisplayValue(account, displayCurrency), 0);
-  return cryptoAccounts + investmentsTotalValue(investments);
+  return cryptoAccounts + investmentsTotalValue(investments, displayCurrency);
 };
 
-export const investmentValue = (investment: InvestmentRow) => investment.quantity * investment.current_price;
-export const investmentCost = (investment: InvestmentRow) => investment.quantity * investment.purchase_price;
+// How much 1 unit of the investment's own currency is worth in the display currency. Falls back to
+// 1 (unconverted) when the rates haven't been fetched yet, same spirit as accountDisplayValue.
+export const investmentRate = (investment: InvestmentRow, displayCurrency?: string): number => {
+  if (!displayCurrency || investment.currency === displayCurrency) return 1;
+  return investment.reference_rates?.[displayCurrency] ?? 1;
+};
 
-export const investmentsTotalValue = (investments: InvestmentRow[]) =>
-  investments.reduce((sum, investment) => sum + investmentValue(investment), 0);
-export const investmentsTotalCost = (investments: InvestmentRow[]) =>
-  investments.reduce((sum, investment) => sum + investmentCost(investment), 0);
+// Without displayCurrency these are in the investment's own currency; with it, converted.
+export const investmentValue = (investment: InvestmentRow, displayCurrency?: string) =>
+  investment.quantity * investment.current_price * investmentRate(investment, displayCurrency);
+export const investmentCost = (investment: InvestmentRow, displayCurrency?: string) =>
+  investment.quantity * investment.purchase_price * investmentRate(investment, displayCurrency);
+
+export const investmentsTotalValue = (investments: InvestmentRow[], displayCurrency?: string) =>
+  investments.reduce((sum, investment) => sum + investmentValue(investment, displayCurrency), 0);
+export const investmentsTotalCost = (investments: InvestmentRow[], displayCurrency?: string) =>
+  investments.reduce((sum, investment) => sum + investmentCost(investment, displayCurrency), 0);
 
 export const daysUntilDate = (isoDate: string, reference = new Date()): number => {
   const today = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());

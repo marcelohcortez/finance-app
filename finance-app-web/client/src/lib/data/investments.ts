@@ -1,3 +1,4 @@
+import type { CurrencyCode } from "@/lib/currency";
 import { supabase } from "@/lib/supabase";
 
 export type AssetType = "crypto" | "stock";
@@ -15,6 +16,10 @@ export type InvestmentRow = {
   current_price: number;
   last_price_update: string | null;
   created_at: string;
+  currency: CurrencyCode;
+  // Value of 1 unit of `currency` in each supported display currency, refreshed by the price job -
+  // null until its first run.
+  reference_rates: Record<string, number> | null;
 };
 
 export type NewInvestment = {
@@ -27,7 +32,10 @@ export type NewInvestment = {
   purchase_price: number;
   purchase_date: string;
   current_price?: number;
+  currency: CurrencyCode;
 };
+
+export type InvestmentEdit = Partial<Pick<NewInvestment, "asset_type" | "asset_symbol" | "quantity" | "purchase_price" | "purchase_date" | "currency" | "current_price">>;
 
 export async function listInvestments(): Promise<InvestmentRow[]> {
   const { data, error } = await supabase.from("investments").select("*").order("created_at", { ascending: true });
@@ -37,6 +45,12 @@ export async function listInvestments(): Promise<InvestmentRow[]> {
 
 export async function createInvestment(input: NewInvestment): Promise<InvestmentRow> {
   const { data, error } = await supabase.from("investments").insert(input).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateInvestment(id: string, changes: InvestmentEdit): Promise<InvestmentRow> {
+  const { data, error } = await supabase.from("investments").update(changes).eq("id", id).select().single();
   if (error) throw error;
   return data;
 }

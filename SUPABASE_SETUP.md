@@ -19,7 +19,7 @@ Supabase, not mock data — see "Current state" at the end).
 
 In the Supabase dashboard, open **SQL Editor** and run every file in
 `finance-app-web/supabase/migrations/` **in order** — they're numbered
-(currently `001` through `027`) specifically so this is unambiguous. If you
+(currently `001` through `030`) specifically so this is unambiguous. If you
 have the Supabase CLI installed instead, you can run `supabase link` against
 the project and `supabase db push` from `finance-app-web/` to apply all of
 them at once. Don't hand-pick a subset: later migrations alter columns and
@@ -105,7 +105,8 @@ household) rather than mock data, multi-user households are live, and
 manually-tracked investments get a live current price (CoinGecko for
 crypto, Stooq for stocks, refreshed on the same 3x/day cron as account
 syncing — see `api/_lib/prices.ts`) so gain/loss % is real, not frozen at
-the purchase price. What's still genuinely not built:
+the purchase price. Each investment carries its own currency (SEK/BRL/EUR/USD,
+migration `030`) and is converted into your display currency for totals. What's still genuinely not built:
 
 - **The financial tips engine as a server-side job** — the tip logic still
   lives client-side in `Home.tsx`, computed from whatever data is already

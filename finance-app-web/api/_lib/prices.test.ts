@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // real Supabase project, same as the rest of this app's sync code.
 vi.mock("./supabaseAdmin", () => ({ supabaseAdmin: {} }));
 
-const { getCryptoPrice, getStockPrice, getCurrentPrice } = await import("./prices");
+const { getCryptoPrice, getStockPrice, getCurrentPrice, getFiatRates } = await import("./prices");
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -80,5 +80,22 @@ describe("getCurrentPrice", () => {
       text: async () => "Symbol,Date,Time,Open,High,Low,Close,Volume\nSNOW.US,2026-11-25,22:00:00,150,152,149,151.2,1000000\n",
     }));
     expect(await getCurrentPrice("stock", "SNOW")).toBe(151.2);
+  });
+});
+
+describe("getFiatRates", () => {
+  it("keeps only the supported currencies, as numbers, and always includes the base at 1", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { rates: { SEK: "10.5", EUR: "0.92", BRL: "5.4", JPY: "150", USD: "1" } } }),
+    }));
+    expect(await getFiatRates("USD")).toEqual({ SEK: 10.5, EUR: 0.92, BRL: 5.4, USD: 1 });
+  });
+
+  it("returns null when the request fails or throws", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    expect(await getFiatRates("USD")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
+    expect(await getFiatRates("USD")).toBeNull();
   });
 });
