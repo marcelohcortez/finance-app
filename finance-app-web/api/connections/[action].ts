@@ -3,6 +3,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getCurrentUserId } from "../_lib/auth.js";
 import { closeSession, exchangeCode, signState, startAuthorization, verifyState } from "../_lib/enablebanking.js";
 import { householdIdForUser } from "../_lib/mcp.js";
+import { decryptSecret, encryptSecret } from "../_lib/secretBox.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
 
 // A single dynamic-segment function for every /api/connections/* route. The Vercel Hobby plan
@@ -84,7 +85,7 @@ async function handleEnablebankingCallback(req: VercelRequest, res: VercelRespon
         status: "active",
         consent_expires_at: session.validUntil,
         created_by: parsed.userId,
-        provider_session_id: session.sessionId,
+        provider_session_id_encrypted: encryptSecret(session.sessionId),
       })
       .select()
       .single();
@@ -127,9 +128,9 @@ async function handleDisconnect(req: VercelRequest, res: VercelResponse, connect
 
   if (error || !connection) return res.status(404).json({ error: "Connection not found" });
 
-  if (connection.provider === "enablebanking" && connection.provider_session_id) {
+  if (connection.provider === "enablebanking" && connection.provider_session_id_encrypted) {
     try {
-      await closeSession(connection.provider_session_id);
+      await closeSession(decryptSecret(connection.provider_session_id_encrypted));
     } catch {
       // The bank-side session may already be expired or closed - still mark it revoked below.
     }
