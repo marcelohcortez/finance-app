@@ -28,8 +28,12 @@ export function pickPrimaryBalance(
   return { amount: chosen.amount, currency: chosen.currency };
 }
 
-export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTransaction {
+// Returns null for zero-amount entries (Coinbase's transaction history includes non-monetary
+// events - e.g. pending requests - that aren't real money movements) since the transactions table
+// requires amount > 0, same as a real deposit/withdrawal/trade would.
+export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTransaction | null {
   const amount = Number(tx.amount.amount);
+  if (amount === 0) return null;
   return {
     externalId: tx.id,
     amount: Math.abs(amount),
@@ -237,7 +241,7 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
     });
 
     const { transactions } = await listCoinbaseTransactions(account.id);
-    const normalized = transactions.map(mapCoinbaseTransaction);
+    const normalized = transactions.map(mapCoinbaseTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
     transactionsSynced += await upsertTransactions(accountId, householdId, ownerUserId, "coinbase", normalized);
   }
 
