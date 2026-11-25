@@ -1,6 +1,7 @@
 import { createHmac, createSign, timingSafeEqual } from "node:crypto";
 
-// Server-only PSD2 AIS client (Nordea, Klarna, Revolut, Novo Banco - read-only). The
+// Server-only PSD2 AIS client (Nordea, Revolut, Novo Banco - read-only; any ASPSP the aggregator
+// supports works the same way, see ENABLE_BANKING_SETUP.md at the repo root). The
 // payment-initiation (PIS) side of Enable Banking's API is never called, by design.
 // Contract confirmed against the real sandbox API 2026-11-24 (POST /auth, POST /sessions,
 // GET /accounts/{uid}/balances|/transactions) - see BANK_CONNECTIONS_RESEARCH.md.

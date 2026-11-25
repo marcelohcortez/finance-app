@@ -7,6 +7,8 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "crons": [
-    { "path": "/api/cron/sync-accounts", "schedule": "23 5 * * *" }
+    { "path": "/api/cron/sync-accounts", "schedule": "23 5 * * *" },
+    { "path": "/api/cron/sync-accounts", "schedule": "23 12 * * *" },
+    { "path": "/api/cron/sync-accounts", "schedule": "23 18 * * *" }
   ]
 }

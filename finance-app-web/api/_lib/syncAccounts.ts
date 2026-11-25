@@ -353,32 +353,79 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
   return { connectionId: connection.id, accountsSynced: accounts.length, transactionsSynced };
 }
 
-export async function syncAllConnections(): Promise<SyncSummary> {
+// Best-effort bookkeeping for the "synced N times today" count shown in Settings - counts an
+// attempt (whether or not it actually changed anything, or even succeeded), since a call to the
+// bank's API consumes its rate limit regardless of what our own code does with the response
+// afterward. Never lets a logging failure fail the sync itself.
+async function logSyncAttempt(householdId: string, triggeredBy: "cron" | "manual"): Promise<void> {
+  try {
+    await supabaseAdmin.from("account_sync_log").insert({ household_id: householdId, triggered_by: triggeredBy });
+  } catch {
+    // Non-critical - see comment above.
+  }
+}
+
+export async function getTodaySyncCount(householdId: string): Promise<number> {
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  const { count, error } = await supabaseAdmin
+    .from("account_sync_log")
+    .select("*", { count: "exact", head: true })
+    .eq("household_id", householdId)
+    .gte("synced_at", since.toISOString());
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+// `householdId` scopes a run to one household (the manual "Sync now" button, triggered by a signed
+// -in user, should only ever touch their own data) - omitted, it syncs every household, which is
+// what the daily cron does. `triggeredBy` is only for the account_sync_log entry.
+export async function syncAllConnections(options?: { householdId?: string; triggeredBy?: "cron" | "manual" }): Promise<SyncSummary> {
+  const triggeredBy = options?.triggeredBy ?? "cron";
   const results: SyncResult[] = [];
   const errors: SyncError[] = [];
+  const attempted = new Set<string>();
 
-  if (process.env.COINBASE_API_KEY_NAME && process.env.COINBASE_HOUSEHOLD_ID && process.env.COINBASE_OWNER_USER_ID) {
+  const coinbaseHouseholdId = process.env.COINBASE_HOUSEHOLD_ID;
+  if (
+    process.env.COINBASE_API_KEY_NAME &&
+    coinbaseHouseholdId &&
+    process.env.COINBASE_OWNER_USER_ID &&
+    (!options?.householdId || options.householdId === coinbaseHouseholdId)
+  ) {
+    attempted.add(coinbaseHouseholdId);
     try {
-      const result = await syncCoinbase(process.env.COINBASE_HOUSEHOLD_ID, process.env.COINBASE_OWNER_USER_ID);
+      const result = await syncCoinbase(coinbaseHouseholdId, process.env.COINBASE_OWNER_USER_ID);
       if (result) results.push(result);
     } catch (err) {
       errors.push({ connectionId: "coinbase", message: err instanceof Error ? err.message : "Coinbase sync failed" });
     }
   }
 
-  const { data: connections, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("external_connections")
     .select("id, household_id, created_by, institution_name, provider_session_id_encrypted")
     .eq("provider", "enablebanking")
     .eq("status", "active");
+  if (options?.householdId) query = query.eq("household_id", options.householdId);
+  const { data: connections, error } = await query;
   if (error) throw new Error(error.message);
 
   for (const connection of connections ?? []) {
+    attempted.add(connection.household_id);
     try {
       results.push(await syncEnableBankingConnection(connection));
     } catch (err) {
       errors.push({ connectionId: connection.id, message: err instanceof Error ? err.message : "Sync failed" });
     }
+  }
+
+  // A household that asked for a sync but had nothing to sync (no active connections yet) still
+  // counts as an attempt for the button's own count, even though nothing above touched it.
+  if (options?.householdId) attempted.add(options.householdId);
+
+  for (const householdId of Array.from(attempted)) {
+    await logSyncAttempt(householdId, triggeredBy);
   }
 
   return { results, errors };
