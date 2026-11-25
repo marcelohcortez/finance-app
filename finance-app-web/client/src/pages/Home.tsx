@@ -26,7 +26,7 @@ import {
   monthlyCashflow,
   spendingByCategory,
 } from "@/lib/dashboardCalculations";
-import { createAccount, updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
+import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
 import type { CategoryRow } from "@/lib/data/categories";
 import { createInvestment, type InvestmentRow } from "@/lib/data/investments";
@@ -334,42 +334,6 @@ function BillModal({
   );
 }
 
-function AccountModal({
-  onClose,
-  onAdd,
-}: {
-  onClose: () => void;
-  onAdd: (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => void;
-}) {
-  const [name, setName] = useState("");
-  const [institution, setInstitution] = useState("");
-  const [type, setType] = useState<AccountType>("bank");
-  const [balance, setBalance] = useState("");
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    onAdd({ name: name.trim(), institution: institution.trim(), type, currentBalance: balance ? Number(balance) : 0 });
-  };
-
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
-        <div className="modal-head"><div><SectionEyebrow>New pocket of money</SectionEyebrow><h2 id="account-title">Add an account</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
-        <form onSubmit={submit}>
-          <label>Account name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday wallet" /></label>
-          <div className="form-grid">
-            <label>Type<select value={type} onChange={(event) => setType(event.target.value as AccountType)}>{Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label>Institution<input value={institution} onChange={(event) => setInstitution(event.target.value)} placeholder="e.g. Nordea" /></label>
-          </div>
-          <label>Current balance<input inputMode="decimal" value={balance} onChange={(event) => setBalance(event.target.value)} placeholder="0.00" /></label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add account</button></div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function InvestmentModal({
   onClose,
   onAdd,
@@ -477,7 +441,7 @@ function Overview({
       <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
 
       <div className="content-grid lower-grid">
-        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Add one from the Accounts tab.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></section>
+        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Connect a bank or crypto account in Settings.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></section>
         <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={accountsById.get(transaction.account_id)?.name ?? "Unknown account"} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
@@ -486,15 +450,56 @@ function Overview({
   );
 }
 
-function AccountsView({ accounts, onOpenAccountModal }: { accounts: AccountRow[]; onOpenAccountModal: () => void }) {
+function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced: () => void }) {
+  const { session } = useAuth();
   const { formatCurrency, currency } = useCurrencyFormatter();
   const visibleAccounts = accounts.filter((account) => account.type !== "crypto" || account.current_balance !== 0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncCount, setSyncCount] = useState<number | null>(null);
+  const [syncError, setSyncError] = useState("");
+
+  const loadSyncCount = () => {
+    if (!session) return;
+    fetch("/api/connections/sync", { headers: { Authorization: `Bearer ${session.access_token}` } })
+      .then((res) => res.json())
+      .then((data) => setSyncCount(typeof data.count === "number" ? data.count : null))
+      .catch(() => {});
+  };
+  useEffect(loadSyncCount, [session]);
+
+  async function syncNow() {
+    if (!session) return;
+    setSyncing(true);
+    setSyncError("");
+    try {
+      const res = await fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSyncError(data.error ?? "Sync failed.");
+        return;
+      }
+      if (typeof data.count === "number") setSyncCount(data.count);
+      onSynced();
+    } catch {
+      setSyncError("Could not reach the server.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="section-view">
-      <div className="view-heading"><div><SectionEyebrow>ACCOUNTS · {visibleAccounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenAccountModal}><Plus size={16} /> Add account</button></div>
+      <div className="view-heading">
+        <div><SectionEyebrow>ACCOUNTS · {visibleAccounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div>
+        <div>
+          <button className="button primary" onClick={syncNow} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</button>
+          <p className="connections-meta">{syncCount !== null ? `Synced ${syncCount} time${syncCount === 1 ? "" : "s"} today` : " "}</p>
+        </div>
+      </div>
+      {syncError && <p className="auth-error">{syncError}</p>}
       <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></div>
       {visibleAccounts.length === 0 ? (
-        <p className="auth-notice">No accounts yet. Add your first one to start tracking real balances.</p>
+        <p className="auth-notice">No accounts yet. Connect a bank or crypto account in Settings to start seeing real balances.</p>
       ) : (
         <div className="account-detail-list">{visibleAccounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{account.type === "crypto" ? account.currency : currency} balance</p></div><AccountValue account={account} /></div>)}</div>
       )}
@@ -540,7 +545,6 @@ export default function Home() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [investmentModalOpen, setInvestmentModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
@@ -578,26 +582,6 @@ export default function Home() {
     // Only ever needs to run once, right after the redirect lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const addAccount = async (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => {
-    if (!user || !householdId) return;
-    try {
-      const account = await createAccount({
-        user_id: user.id,
-        household_id: householdId,
-        name: input.name,
-        type: input.type,
-        institution: input.institution || null,
-        current_balance: input.currentBalance,
-        currency,
-      });
-      setAccounts((current) => [...current, account]);
-      setAccountModalOpen(false);
-      notify("Account added");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Couldn't add that account");
-    }
-  };
 
   const addInvestment = async (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string }) => {
     if (!user || !householdId) return;
@@ -725,7 +709,7 @@ export default function Home() {
           ) : (
             <>
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
-              {activeSection === "accounts" && <AccountsView accounts={accounts} onOpenAccountModal={() => setAccountModalOpen(true)} />}
+              {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
               {activeSection === "investments" && <InvestmentsView investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
@@ -737,7 +721,6 @@ export default function Home() {
       </main>
       {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
       {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
-      {accountModalOpen && <AccountModal onClose={() => setAccountModalOpen(false)} onAdd={addAccount} />}
       {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onAdd={addInvestment} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}
     </div>
