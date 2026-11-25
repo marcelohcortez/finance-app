@@ -29,7 +29,7 @@ import {
 import { createAccount, updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
 import type { CategoryRow } from "@/lib/data/categories";
-import type { InvestmentRow } from "@/lib/data/investments";
+import { createInvestment, type InvestmentRow } from "@/lib/data/investments";
 import { createTransaction, type TransactionRow } from "@/lib/data/transactions";
 import {
   ArrowDownLeft,
@@ -370,6 +370,47 @@ function AccountModal({
   );
 }
 
+function InvestmentModal({
+  onClose,
+  onAdd,
+}: {
+  onClose: () => void;
+  onAdd: (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string }) => void;
+}) {
+  const [assetType, setAssetType] = useState<"crypto" | "stock">("stock");
+  const [symbol, setSymbol] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [purchasePrice, setPurchasePrice] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState("");
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!symbol.trim() || !quantity || Number(quantity) <= 0 || !purchasePrice || Number(purchasePrice) <= 0 || !purchaseDate) return;
+    onAdd({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate });
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="investment-title">
+        <div className="modal-head"><div><SectionEyebrow>New position</SectionEyebrow><h2 id="investment-title">Add an investment</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <form onSubmit={submit}>
+          <div className="entry-tabs"><button type="button" className={assetType === "stock" ? "active" : ""} onClick={() => setAssetType("stock")}>Stock</button><button type="button" className={assetType === "crypto" ? "active" : ""} onClick={() => setAssetType("crypto")}>Crypto</button></div>
+          <label>Symbol<input autoFocus value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. AAPL, BTC" /></label>
+          <div className="form-grid">
+            <label>Quantity<input inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder="e.g. 0.5 or 12" /></label>
+            <label>Price per unit, at purchase<input inputMode="decimal" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="0.00" /></label>
+          </div>
+          <label>Purchase date<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
+          <p className="connections-meta">
+            There's no live price feed yet, so this starts valued at your purchase price (no gain/loss) until prices are updated.
+          </p>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add investment</button></div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 function Overview({
   accounts,
   bills,
@@ -470,11 +511,11 @@ function BillsView({ bills, onToggleBill, onOpenBillModal, onNotice }: { bills: 
   return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
 }
 
-function InvestmentsView({ investments, onNotice }: { investments: InvestmentRow[]; onNotice: (message: string) => void }) {
+function InvestmentsView({ investments, onNotice, onOpenInvestmentModal }: { investments: InvestmentRow[]; onNotice: (message: string) => void; onOpenInvestmentModal: () => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const totalValue = investmentsTotalValue(investments);
   const totalGain = totalValue - investmentsTotalCost(investments);
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · {investments.length} POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div><div><span>Unrealized gain</span><strong className={totalGain >= 0 ? "positive-text" : "negative-text"}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</strong></div></div>{investments.length === 0 ? <p className="auth-notice">No investments tracked yet.</p> : <div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol; const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0; return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} /><div className="investment-main"><div className="investment-name-row"><h3>{name}</h3></div><p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.current_price, 2)}</span></div><div className="investment-gain"><strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong><span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span></div><button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button></div>; })}</div>}</div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · {investments.length} POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div><button className="button primary" onClick={onOpenInvestmentModal}><Plus size={16} /> Add investment</button></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div><div><span>Unrealized gain</span><strong className={totalGain >= 0 ? "positive-text" : "negative-text"}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</strong></div></div>{investments.length === 0 ? <p className="auth-notice">No investments tracked yet.</p> : <div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol; const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0; return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} /><div className="investment-main"><div className="investment-name-row"><h3>{name}</h3></div><p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.current_price, 2)}</span></div><div className="investment-gain"><strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong><span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span></div><button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button></div>; })}</div>}</div>;
 }
 
 function TipsView({ investments, unreadCount, onMarkAllRead, onSelectSection }: { investments: InvestmentRow[]; unreadCount: number; onMarkAllRead: () => void; onSelectSection: (section: string) => void }) {
@@ -493,13 +534,14 @@ export default function Home() {
   const { user } = useAuth();
   const { currency } = useCurrencyFormatter();
   const financeData = useFinanceData();
-  const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions } = financeData;
+  const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions, setInvestments } = financeData;
 
   const [activeSection, setActiveSection] = useState("overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [investmentModalOpen, setInvestmentModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
 
@@ -554,6 +596,29 @@ export default function Home() {
       notify("Account added");
     } catch (err) {
       notify(err instanceof Error ? err.message : "Couldn't add that account");
+    }
+  };
+
+  const addInvestment = async (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string }) => {
+    if (!user || !householdId) return;
+    try {
+      const investment = await createInvestment({
+        user_id: user.id,
+        household_id: householdId,
+        asset_type: input.assetType,
+        asset_symbol: input.symbol,
+        quantity: input.quantity,
+        purchase_price: input.purchasePrice,
+        purchase_date: input.purchaseDate,
+        // No live price feed yet - starts at purchase price (0 gain) rather than the DB's default
+        // of 0, which would otherwise render as an immediate, nonsensical -100% loss.
+        current_price: input.purchasePrice,
+      });
+      setInvestments((current) => [...current, investment]);
+      setInvestmentModalOpen(false);
+      notify("Investment added");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't add that investment");
     }
   };
 
@@ -662,7 +727,7 @@ export default function Home() {
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onOpenAccountModal={() => setAccountModalOpen(true)} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
-              {activeSection === "investments" && <InvestmentsView investments={investments} onNotice={notify} />}
+              {activeSection === "investments" && <InvestmentsView investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
               {activeSection === "settings" && <SettingsView />}
               {activeSection === "admin" && <AdminView />}
@@ -673,6 +738,7 @@ export default function Home() {
       {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
       {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
       {accountModalOpen && <AccountModal onClose={() => setAccountModalOpen(false)} onAdd={addAccount} />}
+      {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onAdd={addInvestment} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}
     </div>
   );
