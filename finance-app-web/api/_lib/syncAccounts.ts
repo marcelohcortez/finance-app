@@ -246,6 +246,26 @@ async function ensureCoinbaseConnection(householdId: string, ownerUserId: string
   return created;
 }
 
+// A standing record of "how much of this coin did I hold, and when" - written only when the
+// quantity actually changes (never on a price-only change, never every sync run), so Marcelo can
+// query it directly from the DB later. One row per coin per change, never a cross-coin total.
+async function recordCryptoHistoryIfChanged(accountId: string, householdId: string, assetSymbol: string, quantity: number): Promise<void> {
+  const { data: latest } = await supabaseAdmin
+    .from("crypto_balance_history")
+    .select("quantity")
+    .eq("account_id", accountId)
+    .order("recorded_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (latest && Number(latest.quantity) === quantity) return;
+
+  const { error } = await supabaseAdmin
+    .from("crypto_balance_history")
+    .insert({ account_id: accountId, household_id: householdId, asset_symbol: assetSymbol, quantity });
+  if (error) throw new Error(error.message);
+}
+
 export async function syncCoinbase(householdId: string, ownerUserId: string): Promise<SyncResult | null> {
   const connection = await ensureCoinbaseConnection(householdId, ownerUserId);
   if (!connection || connection.status !== "active") return null; // disconnected via Settings - skip until reactivated
@@ -279,6 +299,8 @@ export async function syncCoinbase(householdId: string, ownerUserId: string): Pr
       source: "coinbase",
       referencePrices,
     });
+
+    await recordCryptoHistoryIfChanged(accountId, householdId, account.currency.code, Number(account.balance.amount));
 
     const { transactions } = await listCoinbaseTransactions(account.id);
     const normalized = transactions.map(mapCoinbaseTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
