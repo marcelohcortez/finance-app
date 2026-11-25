@@ -12,16 +12,7 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = {
-  connectionId: string;
-  accountsSynced: number;
-  transactionsSynced: number;
-  // TEMPORARY - Marcelo confirmed he did select the right account for this Novo Banco
-  // connection, contradicting the prior read of getSession's "accounts" field as empty. Need the
-  // actual raw GET /sessions/{id} response to check whether accounts_data (not accounts) is the
-  // real field, not guess again. Remove once resolved.
-  rawSession?: unknown;
-};
+export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -209,16 +200,16 @@ export async function syncEnableBankingConnection(connection: {
   if (error) throw new Error(error.message);
 
   // Re-check the session for accounts that weren't confirmed yet when the connection was first
-  // created. Confirmed via a live diagnostic 2026-11-25: a session can come back fully
-  // "AUTHORIZED" with zero account uids if the PSU's consent flow completed without actually
-  // selecting any account to share (seen with a real Novo Banco connection) - this recheck covers
-  // the case where accounts show up later, but can't invent a selection that was never made.
+  // created. Confirmed via a live diagnostic 2026-11-25 (checked the raw response, both the
+  // "accounts" and "accounts_data" fields, not just one): a session can come back fully
+  // "AUTHORIZED" with zero accounts attached on Enable Banking's own side, even when the PSU
+  // reports having selected an account during consent (seen with a real Novo Banco connection,
+  // Marcelo confirmed he selected one) - this recheck covers the case where accounts show up
+  // later, but can't invent a selection Enable Banking itself never recorded.
   let links = existingLinks;
-  let rawSession: unknown;
   if (connection.provider_session_id_encrypted) {
     try {
       const session = await getSession(decryptSecret(connection.provider_session_id_encrypted));
-      rawSession = session.raw;
       const knownUids = new Set((existingLinks ?? []).map((link) => link.external_account_id));
       const newUids = session.accountUids.filter((uid) => !knownUids.has(uid));
       if (newUids.length > 0) {
@@ -267,7 +258,7 @@ export async function syncEnableBankingConnection(connection: {
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawSession };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
