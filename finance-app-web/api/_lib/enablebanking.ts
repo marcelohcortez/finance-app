@@ -114,6 +114,16 @@ export async function exchangeCode(code: string): Promise<{
   };
 }
 
+// Some ASPSPs (Novo Banco, confirmed - its own docs note "variations" in consent handling across
+// Portuguese banks) don't finish confirming account access by the time POST /sessions returns, if
+// the PSU still needs to approve a second step in their mobile banking app. The initial exchangeCode
+// response can come back with an empty accounts list even though the session itself is valid -
+// this re-checks it later for accounts that have since become available.
+export async function getSession(sessionId: string): Promise<{ status: string; accountUids: string[] }> {
+  const data = await ebFetch<{ status?: string; accounts?: string[] }>(`/sessions/${sessionId}`);
+  return { status: data.status ?? "UNKNOWN", accountUids: data.accounts ?? [] };
+}
+
 export async function getBalances(accountUid: string): Promise<{ name: string; amount: number; currency: string; balanceType: string }[]> {
   const data = await ebFetch<{
     balances?: { name: string; balance_amount: { amount: string; currency: string }; balance_type: string }[];

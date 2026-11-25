@@ -4,7 +4,8 @@ import {
   listTransactions as listCoinbaseTransactions,
   type CoinbaseTransaction,
 } from "./coinbase.js";
-import { getBalances, getTransactions } from "./enablebanking.js";
+import { getBalances, getSession, getTransactions } from "./enablebanking.js";
+import { decryptSecret } from "./secretBox.js";
 import { supabaseAdmin } from "./supabaseAdmin.js";
 
 // Must match client/src/lib/currency.ts's CurrencyCode - duplicated rather than shared since api/
@@ -190,12 +191,39 @@ export async function syncEnableBankingConnection(connection: {
   household_id: string;
   created_by: string;
   institution_name: string | null;
+  provider_session_id_encrypted: string | null;
 }): Promise<SyncResult> {
-  const { data: links, error } = await supabaseAdmin
+  const { data: existingLinks, error } = await supabaseAdmin
     .from("external_account_links")
     .select("*")
     .eq("connection_id", connection.id);
   if (error) throw new Error(error.message);
+
+  // Re-check the session for accounts that weren't confirmed yet when the connection was first
+  // created (see getSession's own comment - some ASPSPs need a second, asynchronous approval step
+  // in the PSU's banking app before the account list is actually populated).
+  let links = existingLinks;
+  if (connection.provider_session_id_encrypted) {
+    try {
+      const session = await getSession(decryptSecret(connection.provider_session_id_encrypted));
+      const knownUids = new Set((existingLinks ?? []).map((link) => link.external_account_id));
+      const newUids = session.accountUids.filter((uid) => !knownUids.has(uid));
+      if (newUids.length > 0) {
+        const { error: insertError } = await supabaseAdmin.from("external_account_links").insert(
+          newUids.map((uid) => ({ household_id: connection.household_id, connection_id: connection.id, external_account_id: uid, raw_metadata: {} })),
+        );
+        if (insertError) throw new Error(insertError.message);
+        const { data: refreshed, error: refetchError } = await supabaseAdmin
+          .from("external_account_links")
+          .select("*")
+          .eq("connection_id", connection.id);
+        if (refetchError) throw new Error(refetchError.message);
+        links = refreshed;
+      }
+    } catch {
+      // Session may be expired/closed - fall through and sync whatever links already exist.
+    }
+  }
 
   let transactionsSynced = 0;
   for (const link of links ?? []) {
@@ -331,7 +359,7 @@ export async function syncAllConnections(): Promise<SyncSummary> {
 
   const { data: connections, error } = await supabaseAdmin
     .from("external_connections")
-    .select("id, household_id, created_by, institution_name")
+    .select("id, household_id, created_by, institution_name, provider_session_id_encrypted")
     .eq("provider", "enablebanking")
     .eq("status", "active");
   if (error) throw new Error(error.message);

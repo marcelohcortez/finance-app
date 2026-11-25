@@ -5,7 +5,8 @@ import type { CoinbaseTransaction } from "./coinbase";
 // time without their own env vars - these tests only need the pure mapping functions below, so
 // the modules are stubbed out rather than requiring real credentials just to import this file.
 vi.mock("./supabaseAdmin", () => ({ supabaseAdmin: {} }));
-vi.mock("./enablebanking", () => ({ getBalances: vi.fn(), getTransactions: vi.fn() }));
+vi.mock("./enablebanking", () => ({ getBalances: vi.fn(), getTransactions: vi.fn(), getSession: vi.fn() }));
+vi.mock("./secretBox", () => ({ decryptSecret: vi.fn(), encryptSecret: vi.fn() }));
 vi.mock("./coinbase", () => ({ listAccounts: vi.fn(), listTransactions: vi.fn() }));
 
 const { extractReferencePrices, mapCoinbaseTransaction, mapEnableBankingTransaction, pickPrimaryBalance } = await import("./syncAccounts");
