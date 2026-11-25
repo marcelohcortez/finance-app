@@ -11,7 +11,16 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
+export type SyncResult = {
+  connectionId: string;
+  accountsSynced: number;
+  transactionsSynced: number;
+  // TEMPORARY diagnostic - how many raw transactions Enable Banking actually returned, before
+  // mapping/filtering. Lets us tell "the bank really has no transactions" apart from "the Berlin
+  // Group field mapping is wrong and silently dropping real ones" without exposing their content.
+  // Remove once the mapping is confirmed against a real response.
+  rawTransactionCount?: number;
+};
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -196,6 +205,7 @@ export async function syncEnableBankingConnection(connection: {
   if (error) throw new Error(error.message);
 
   let transactionsSynced = 0;
+  let rawTransactionCount = 0;
   for (const link of links ?? []) {
     const balances = await getBalances(link.external_account_id);
     const balance = pickPrimaryBalance(balances);
@@ -216,11 +226,12 @@ export async function syncEnableBankingConnection(connection: {
 
     const dateFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const { transactions } = await getTransactions(link.external_account_id, { dateFrom });
+    rawTransactionCount += transactions.length;
     const normalized = transactions.map(mapEnableBankingTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawTransactionCount };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
