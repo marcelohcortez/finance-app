@@ -14,7 +14,6 @@ import { useFinanceData } from "@/hooks/useFinanceData";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
 import {
   accountDisplayValue,
-  accountsTotal,
   BILL_CATEGORY_COLORS,
   daysUntilDate,
   investedTotal,
@@ -26,7 +25,7 @@ import {
   monthlyCashflow,
   spendingByCategory,
 } from "@/lib/dashboardCalculations";
-import { createAccount, updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
+import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
 import type { CategoryRow } from "@/lib/data/categories";
 import { createInvestment, type InvestmentRow } from "@/lib/data/investments";
@@ -334,59 +333,24 @@ function BillModal({
   );
 }
 
-function AccountModal({
-  onClose,
-  onAdd,
-}: {
-  onClose: () => void;
-  onAdd: (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => void;
-}) {
-  const [name, setName] = useState("");
-  const [institution, setInstitution] = useState("");
-  const [type, setType] = useState<AccountType>("bank");
-  const [balance, setBalance] = useState("");
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    onAdd({ name: name.trim(), institution: institution.trim(), type, currentBalance: balance ? Number(balance) : 0 });
-  };
-
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
-        <div className="modal-head"><div><SectionEyebrow>New pocket of money</SectionEyebrow><h2 id="account-title">Add an account</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
-        <form onSubmit={submit}>
-          <label>Account name<input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Everyday wallet" /></label>
-          <div className="form-grid">
-            <label>Type<select value={type} onChange={(event) => setType(event.target.value as AccountType)}>{Object.entries(ACCOUNT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label>Institution<input value={institution} onChange={(event) => setInstitution(event.target.value)} placeholder="e.g. Nordea" /></label>
-          </div>
-          <label>Current balance<input inputMode="decimal" value={balance} onChange={(event) => setBalance(event.target.value)} placeholder="0.00" /></label>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add account</button></div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function InvestmentModal({
   onClose,
   onAdd,
 }: {
   onClose: () => void;
-  onAdd: (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string }) => void;
+  onAdd: (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string; purchaseTime: string }) => void;
 }) {
   const [assetType, setAssetType] = useState<"crypto" | "stock">("stock");
   const [symbol, setSymbol] = useState("");
   const [quantity, setQuantity] = useState("");
   const [purchasePrice, setPurchasePrice] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
+  const [purchaseTime, setPurchaseTime] = useState("");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!symbol.trim() || !quantity || Number(quantity) <= 0 || !purchasePrice || Number(purchasePrice) <= 0 || !purchaseDate) return;
-    onAdd({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate });
+    onAdd({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate, purchaseTime });
   };
 
   return (
@@ -400,9 +364,12 @@ function InvestmentModal({
             <label>Quantity<input inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder="e.g. 0.5 or 12" /></label>
             <label>Price per unit, at purchase<input inputMode="decimal" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="0.00" /></label>
           </div>
-          <label>Purchase date<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
+          <div className="form-grid">
+            <label>Purchase date<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
+            <label>Time (optional)<input type="time" value={purchaseTime} onChange={(event) => setPurchaseTime(event.target.value)} /></label>
+          </div>
           <p className="connections-meta">
-            There's no live price feed yet, so this starts valued at your purchase price (no gain/loss) until prices are updated.
+            Starts valued at your purchase price (no gain/loss shown yet) - the current price updates automatically within a few hours, then gain/loss is tracked from there.
           </p>
           <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add investment</button></div>
         </form>
@@ -438,7 +405,9 @@ function Overview({
   const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
   const spending = useMemo(() => spendingByCategory(transactions, categories), [transactions, categories]);
   const unpaidBills = bills.filter((bill) => !bill.paid);
-  const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto" || account.current_balance !== 0), [accounts]);
+  // Crypto lives in the Investments tab now, alongside manually-tracked positions - it's all "an
+  // investment" from Marcelo's point of view, not "money on hand".
+  const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto"), [accounts]);
   const totalInvestmentValue = investmentsTotalValue(investments);
   const totalInvestmentCost = investmentsTotalCost(investments);
   const totalGain = totalInvestmentValue - totalInvestmentCost;
@@ -477,7 +446,7 @@ function Overview({
       <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}</div></section>
 
       <div className="content-grid lower-grid">
-        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Add one from the Accounts tab.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></section>
+        <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Connect a bank account in Settings.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(liquid)}</strong></div></section>
         <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={accountsById.get(transaction.account_id)?.name ?? "Unknown account"} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
@@ -486,15 +455,57 @@ function Overview({
   );
 }
 
-function AccountsView({ accounts, onOpenAccountModal }: { accounts: AccountRow[]; onOpenAccountModal: () => void }) {
+function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced: () => void }) {
+  const { session } = useAuth();
   const { formatCurrency, currency } = useCurrencyFormatter();
-  const visibleAccounts = accounts.filter((account) => account.type !== "crypto" || account.current_balance !== 0);
+  // Crypto shows in the Investments tab instead - this is "money on hand", not invested money.
+  const visibleAccounts = accounts.filter((account) => account.type !== "crypto");
+  const [syncing, setSyncing] = useState(false);
+  const [syncCount, setSyncCount] = useState<number | null>(null);
+  const [syncError, setSyncError] = useState("");
+
+  const loadSyncCount = () => {
+    if (!session) return;
+    fetch("/api/connections/sync", { headers: { Authorization: `Bearer ${session.access_token}` } })
+      .then((res) => res.json())
+      .then((data) => setSyncCount(typeof data.count === "number" ? data.count : null))
+      .catch(() => {});
+  };
+  useEffect(loadSyncCount, [session]);
+
+  async function syncNow() {
+    if (!session) return;
+    setSyncing(true);
+    setSyncError("");
+    try {
+      const res = await fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSyncError(data.error ?? "Sync failed.");
+        return;
+      }
+      if (typeof data.count === "number") setSyncCount(data.count);
+      onSynced();
+    } catch {
+      setSyncError("Could not reach the server.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="section-view">
-      <div className="view-heading"><div><SectionEyebrow>ACCOUNTS · {visibleAccounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div><button className="button primary" onClick={onOpenAccountModal}><Plus size={16} /> Add account</button></div>
-      <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(accountsTotal(accounts, currency))}</strong></div></div>
+      <div className="view-heading">
+        <div><SectionEyebrow>ACCOUNTS · {visibleAccounts.length} ACTIVE</SectionEyebrow><h1>Money on hand.</h1><p>Keep every pocket of your everyday money visible and easy to reconcile.</p></div>
+        <div>
+          <button className="button primary" onClick={syncNow} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</button>
+          <p className="connections-meta">{syncCount !== null ? `Synced ${syncCount} time${syncCount === 1 ? "" : "s"} today` : " "}</p>
+        </div>
+      </div>
+      {syncError && <p className="auth-error">{syncError}</p>}
+      <div className="view-summary"><div><span>Total across accounts</span><strong>{formatCurrency(liquidAccountsTotal(accounts, currency))}</strong></div></div>
       {visibleAccounts.length === 0 ? (
-        <p className="auth-notice">No accounts yet. Add your first one to start tracking real balances.</p>
+        <p className="auth-notice">No accounts yet. Connect a bank account in Settings to start seeing real balances.</p>
       ) : (
         <div className="account-detail-list">{visibleAccounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{account.type === "crypto" ? account.currency : currency} balance</p></div><AccountValue account={account} /></div>)}</div>
       )}
@@ -511,11 +522,121 @@ function BillsView({ bills, onToggleBill, onOpenBillModal, onNotice }: { bills: 
   return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onNotice={onNotice} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
 }
 
-function InvestmentsView({ investments, onNotice, onOpenInvestmentModal }: { investments: InvestmentRow[]; onNotice: (message: string) => void; onOpenInvestmentModal: () => void }) {
-  const { formatCurrency } = useCurrencyFormatter();
-  const totalValue = investmentsTotalValue(investments);
-  const totalGain = totalValue - investmentsTotalCost(investments);
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>INVESTMENTS · {investments.length} POSITIONS</SectionEyebrow><h1>Play the long game.</h1><p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p></div><button className="button primary" onClick={onOpenInvestmentModal}><Plus size={16} /> Add investment</button></div><div className="view-summary investment-summary"><div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div><div><span>Unrealized gain</span><strong className={totalGain >= 0 ? "positive-text" : "negative-text"}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</strong></div></div>{investments.length === 0 ? <p className="auth-notice">No investments tracked yet.</p> : <div className="investment-detail-list">{investments.map((investment) => { const value = investmentValue(investment); const gain = value - investmentCost(investment); const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol; const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0; return <div className="investment-detail" key={investment.id}><InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} /><div className="investment-main"><div className="investment-name-row"><h3>{name}</h3></div><p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p></div><div className="investment-price"><strong>{formatCurrency(value, 0)}</strong><span>Price {formatCurrency(investment.current_price, 2)}</span></div><div className="investment-gain"><strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong><span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span></div><button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button></div>; })}</div>}</div>;
+function InvestmentsView({
+  accounts,
+  investments,
+  onNotice,
+  onOpenInvestmentModal,
+  onSynced,
+}: {
+  accounts: AccountRow[];
+  investments: InvestmentRow[];
+  onNotice: (message: string) => void;
+  onOpenInvestmentModal: () => void;
+  onSynced: () => void;
+}) {
+  const { session } = useAuth();
+  const { formatCurrency, currency } = useCurrencyFormatter();
+  // Crypto accounts (synced from Coinbase) are "an investment" too, same as a manually-tracked
+  // stock/crypto position - they just don't carry a cost basis, so there's no gain/loss for them
+  // specifically, only a current value that folds into the portfolio total.
+  const cryptoAccounts = accounts.filter((account) => account.type === "crypto" && account.current_balance !== 0);
+  const cryptoValue = cryptoAccounts.reduce((sum, account) => sum + accountDisplayValue(account, currency), 0);
+  const totalValue = investmentsTotalValue(investments) + cryptoValue;
+  const totalGain = investmentsTotalValue(investments) - investmentsTotalCost(investments);
+  const positionCount = investments.length + cryptoAccounts.length;
+  const [syncing, setSyncing] = useState(false);
+
+  // Refreshes both halves of this page at once: manual positions' current_price (stock/crypto, via
+  // api/_lib/prices.ts) and synced crypto accounts' balances/exchange rates (the same sync the
+  // Accounts page's button triggers) - otherwise clicking "Sync now" here would silently leave half
+  // the numbers on the page stale.
+  async function syncNow() {
+    if (!session) return;
+    setSyncing(true);
+    try {
+      const [pricesRes, accountsRes] = await Promise.all([
+        fetch("/api/connections/prices", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+        fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+      ]);
+      if (!pricesRes.ok && !accountsRes.ok) {
+        onNotice("Sync failed. Try again in a moment.");
+        return;
+      }
+      onSynced();
+      onNotice("Prices updated");
+    } catch {
+      onNotice("Could not reach the server.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  return (
+    <div className="section-view">
+      <div className="view-heading">
+        <div>
+          <SectionEyebrow>INVESTMENTS · {positionCount} POSITIONS</SectionEyebrow>
+          <h1>Play the long game.</h1>
+          <p>Separate the HODL conviction from the active watch. Both belong in one clear picture.</p>
+        </div>
+        <div className="view-heading-actions">
+          <button className="button secondary" onClick={syncNow} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</button>
+          <button className="button primary" onClick={onOpenInvestmentModal}><Plus size={16} /> Add investment</button>
+        </div>
+      </div>
+      <div className="view-summary investment-summary">
+        <div><span>Portfolio value</span><strong>{formatCurrency(totalValue, 0)}</strong></div>
+        <div><span>Unrealized gain</span><strong className={totalGain >= 0 ? "positive-text" : "negative-text"}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</strong></div>
+      </div>
+      {positionCount === 0 ? (
+        <p className="auth-notice">No investments tracked yet.</p>
+      ) : (
+        <div className="investment-detail-list">
+          {cryptoAccounts.map((account) => {
+            const hasRate = typeof account.reference_prices?.[currency] === "number";
+            return (
+              <div className="investment-detail" key={account.id}>
+                <InvestmentBadge symbol={account.currency} type="crypto" />
+                <div className="investment-main">
+                  <div className="investment-name-row"><h3>{ASSET_NAMES[account.currency] ?? account.currency}</h3></div>
+                  <p>{formatCryptoQuantity(account.current_balance)} {account.currency} · Synced from Coinbase</p>
+                </div>
+                <div className="investment-price">
+                  <strong>{hasRate ? formatCurrency(accountDisplayValue(account, currency), 0) : "Price pending"}</strong>
+                  <span>No cost basis tracked</span>
+                </div>
+              </div>
+            );
+          })}
+          {investments.map((investment) => {
+            const value = investmentValue(investment);
+            const gain = value - investmentCost(investment);
+            const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol;
+            const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0;
+            return (
+              <div className="investment-detail" key={investment.id}>
+                <InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} />
+                <div className="investment-main">
+                  <div className="investment-name-row"><h3>{name}</h3></div>
+                  <p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p>
+                </div>
+                <div className="investment-price">
+                  <strong>{formatCurrency(value, 0)}</strong>
+                  <span>Price {formatCurrency(investment.current_price, 2)}</span>
+                </div>
+                <div className="investment-gain">
+                  <strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong>
+                  <span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span>
+                </div>
+                <button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function TipsView({ investments, unreadCount, onMarkAllRead, onSelectSection }: { investments: InvestmentRow[]; unreadCount: number; onMarkAllRead: () => void; onSelectSection: (section: string) => void }) {
@@ -540,7 +661,6 @@ export default function Home() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [investmentModalOpen, setInvestmentModalOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
@@ -579,29 +699,12 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const addAccount = async (input: { name: string; institution: string; type: AccountType; currentBalance: number }) => {
+  const addInvestment = async (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string; purchaseTime: string }) => {
     if (!user || !householdId) return;
     try {
-      const account = await createAccount({
-        user_id: user.id,
-        household_id: householdId,
-        name: input.name,
-        type: input.type,
-        institution: input.institution || null,
-        current_balance: input.currentBalance,
-        currency,
-      });
-      setAccounts((current) => [...current, account]);
-      setAccountModalOpen(false);
-      notify("Account added");
-    } catch (err) {
-      notify(err instanceof Error ? err.message : "Couldn't add that account");
-    }
-  };
-
-  const addInvestment = async (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string }) => {
-    if (!user || !householdId) return;
-    try {
+      // Time is optional - purchase_date is a timestamptz either way, so a date-only value
+      // (no time given) is still valid, just less precise (interpreted as midnight).
+      const purchaseTimestamp = input.purchaseTime ? `${input.purchaseDate}T${input.purchaseTime}:00` : input.purchaseDate;
       const investment = await createInvestment({
         user_id: user.id,
         household_id: householdId,
@@ -609,7 +712,7 @@ export default function Home() {
         asset_symbol: input.symbol,
         quantity: input.quantity,
         purchase_price: input.purchasePrice,
-        purchase_date: input.purchaseDate,
+        purchase_date: purchaseTimestamp,
         // No live price feed yet - starts at purchase price (0 gain) rather than the DB's default
         // of 0, which would otherwise render as an immediate, nonsensical -100% loss.
         current_price: input.purchasePrice,
@@ -725,9 +828,9 @@ export default function Home() {
           ) : (
             <>
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
-              {activeSection === "accounts" && <AccountsView accounts={accounts} onOpenAccountModal={() => setAccountModalOpen(true)} />}
+              {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
-              {activeSection === "investments" && <InvestmentsView investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} />}
+              {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onSynced={refetch} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
               {activeSection === "settings" && <SettingsView />}
               {activeSection === "admin" && <AdminView />}
@@ -737,7 +840,6 @@ export default function Home() {
       </main>
       {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
       {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
-      {accountModalOpen && <AccountModal onClose={() => setAccountModalOpen(false)} onAdd={addAccount} />}
       {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onAdd={addInvestment} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}
     </div>

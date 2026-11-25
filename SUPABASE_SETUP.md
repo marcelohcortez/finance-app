@@ -101,14 +101,12 @@ was first written — real bank (Nordea, Revolut, Novo Banco, via Enable
 Banking/PSD2) and crypto (Coinbase) account syncing exists, `Home.tsx` reads
 real rows through the typed data-access layer at `client/src/lib/data/`
 (accounts, categories, bills, transactions, investments, connections,
-household) rather than mock data, and multi-user households are live. What's
-still genuinely not built:
+household) rather than mock data, multi-user households are live, and
+manually-tracked investments get a live current price (CoinGecko for
+crypto, Stooq for stocks, refreshed on the same 3x/day cron as account
+syncing — see `api/_lib/prices.ts`) so gain/loss % is real, not frozen at
+the purchase price. What's still genuinely not built:
 
-- **Live crypto/stock price feeds** for manually-tracked investments —
-  `investments` rows have a `current_price` column, but nothing updates it
-  automatically; it's only set when an investment is added or edited. (Bank
-  and crypto *account balances*, by contrast, do sync automatically — see
-  `ENABLE_BANKING_SETUP.md`.)
 - **The financial tips engine as a server-side job** — the tip logic still
   lives client-side in `Home.tsx`, computed from whatever data is already
   loaded, rather than running as its own backend process.

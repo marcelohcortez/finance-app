@@ -5,6 +5,7 @@ import { closeSession, exchangeCode, listAspsps, signState, startAuthorization, 
 import { householdIdForUser } from "../_lib/mcp.js";
 import { decryptSecret, encryptSecret } from "../_lib/secretBox.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
+import { refreshInvestmentPrices } from "../_lib/prices.js";
 import { getTodaySyncCount, syncAllConnections } from "../_lib/syncAccounts.js";
 
 // A single dynamic-segment function for every /api/connections/* route. The Vercel Hobby plan
@@ -164,6 +165,23 @@ async function handleManualSync(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+// The Investments tab's "Sync now" button - refreshes current_price for every tracked investment
+// immediately instead of waiting for the next 3x/day cron run. Unlike bank syncing, this isn't
+// household-scoped: prices are shared public market data (CoinGecko/Stooq), not a per-consent
+// resource, so there's no reason to filter by household - just require a signed-in caller so the
+// endpoint isn't openly hammerable by anyone who finds the URL.
+async function handlePricesSync(req: VercelRequest, res: VercelResponse) {
+  const userId = await getCurrentUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  try {
+    const result = await refreshInvestmentPrices();
+    return res.status(200).json(result);
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : "Price refresh failed" });
+  }
+}
+
 // Provider-agnostic: works the same for enablebanking and (once built) coinbase connections.
 async function handleDisconnect(req: VercelRequest, res: VercelResponse, connectionId: string) {
   const userId = await getCurrentUserId(req);
@@ -218,6 +236,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "GET") return handleGetSyncCount(req, res);
     if (req.method === "POST") return handleManualSync(req, res);
     res.setHeader("Allow", "GET, POST");
+    return res.status(405).end();
+  }
+
+  if (action === "prices") {
+    if (req.method === "POST") return handlePricesSync(req, res);
+    res.setHeader("Allow", "POST");
     return res.status(405).end();
   }
 
