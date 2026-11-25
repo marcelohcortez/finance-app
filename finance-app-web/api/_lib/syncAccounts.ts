@@ -12,16 +12,7 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = {
-  connectionId: string;
-  accountsSynced: number;
-  transactionsSynced: number;
-  // TEMPORARY - Marcelo's real Novo Banco balances (~5 EUR main, 500+ EUR savings) don't match
-  // what synced (0.00, 159.29) for either account. Need the actual raw GET
-  // /accounts/{uid}/balances response per account - pickPrimaryBalance may be choosing the wrong
-  // balance_type - rather than guess at the fix. Remove once resolved.
-  rawBalances?: unknown;
-};
+export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -35,15 +26,18 @@ export type NormalizedTransaction = {
   date: string;
 };
 
-// Enable Banking's balances array can hold several balance types (booked, available, ...) with no
-// single documented "the" balance - "closing booked" is the closest to a bank statement figure,
-// so it's preferred when present; otherwise the first entry is a reasonable fallback.
+// Enable Banking's balances array can hold several balance types with no single documented "the"
+// balance. Confirmed with a real Novo Banco account that "closing booked" (CLBD) can read 0 while
+// "interim available" (ITAV) - the actual real-time spendable figure - reads the true balance, so
+// ITAV is preferred first; CLBD (closer to an official bank-statement figure on accounts where the
+// two don't diverge) is the fallback, then the first entry.
 export function pickPrimaryBalance(
   balances: { name: string; amount: number; currency: string; balanceType: string }[],
 ): { amount: number; currency: string } | null {
   if (balances.length === 0) return null;
+  const interimAvailable = balances.find((b) => b.balanceType === "ITAV" || /interim available/i.test(b.name));
   const closingBooked = balances.find((b) => b.balanceType === "CLBD" || /closing booked/i.test(b.name));
-  const chosen = closingBooked ?? balances[0];
+  const chosen = interimAvailable ?? closingBooked ?? balances[0];
   return { amount: chosen.amount, currency: chosen.currency };
 }
 
@@ -239,10 +233,9 @@ export async function syncEnableBankingConnection(connection: {
   }
 
   let transactionsSynced = 0;
-  const rawBalances: Record<string, unknown> = {};
   for (const link of links ?? []) {
+    if (link.ignored) continue;
     const balances = await getBalances(link.external_account_id);
-    rawBalances[link.external_account_id] = balances;
     const balance = pickPrimaryBalance(balances);
 
     const metadata = link.raw_metadata as { name?: string; product?: string } | null;
@@ -269,7 +262,8 @@ export async function syncEnableBankingConnection(connection: {
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawBalances };
+  const syncedCount = (links ?? []).filter((link) => !link.ignored).length;
+  return { connectionId: connection.id, accountsSynced: syncedCount, transactionsSynced };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see

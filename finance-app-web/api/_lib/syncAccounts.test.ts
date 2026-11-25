@@ -31,7 +31,18 @@ describe("pickPrimaryBalance", () => {
     expect(pickPrimaryBalance([])).toBeNull();
   });
 
-  it("prefers a balance explicitly typed CLBD (closing booked)", () => {
+  // Real bug, confirmed against a live Novo Banco account 2026-11-25: "Accounting balance" (CLBD)
+  // read 0 while "Interim available balance" (ITAV) - the true spendable figure - read 400. CLBD
+  // used to be preferred, which synced 0 instead of the real balance.
+  it("prefers ITAV (interim available) over CLBD when both are present and disagree", () => {
+    const balances = [
+      { name: "Interim available balance", amount: 400, currency: "EUR", balanceType: "ITAV" },
+      { name: "Accounting balance", amount: 0, currency: "EUR", balanceType: "CLBD" },
+    ];
+    expect(pickPrimaryBalance(balances)).toEqual({ amount: 400, currency: "EUR" });
+  });
+
+  it("falls back to CLBD (closing booked) when there's no ITAV entry", () => {
     const balances = [
       { name: "Available balance", amount: 150, currency: "EUR", balanceType: "XPCD" },
       { name: "Closing booked", amount: 100, currency: "EUR", balanceType: "CLBD" },
@@ -39,15 +50,20 @@ describe("pickPrimaryBalance", () => {
     expect(pickPrimaryBalance(balances)).toEqual({ amount: 100, currency: "EUR" });
   });
 
+  it("matches an 'interim available' name when the type code differs", () => {
+    const balances = [{ name: "Interim available balance", amount: 80, currency: "SEK", balanceType: "CUSTOM" }];
+    expect(pickPrimaryBalance(balances)).toEqual({ amount: 80, currency: "SEK" });
+  });
+
   it("matches a 'closing booked' name when the type code differs", () => {
     const balances = [{ name: "Closing booked balance", amount: 80, currency: "SEK", balanceType: "CUSTOM" }];
     expect(pickPrimaryBalance(balances)).toEqual({ amount: 80, currency: "SEK" });
   });
 
-  it("falls back to the first entry when nothing matches", () => {
+  it("falls back to the first entry when nothing matches ITAV or CLBD", () => {
     const balances = [
-      { name: "Interim available", amount: 42, currency: "EUR", balanceType: "ITAV" },
-      { name: "Other", amount: 10, currency: "EUR", balanceType: "OTHR" },
+      { name: "Balance of type Other", amount: 42, currency: "EUR", balanceType: "OTHR" },
+      { name: "Something else", amount: 10, currency: "EUR", balanceType: "XPCD" },
     ];
     expect(pickPrimaryBalance(balances)).toEqual({ amount: 42, currency: "EUR" });
   });
