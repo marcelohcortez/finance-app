@@ -208,7 +208,11 @@ export async function syncEnableBankingConnection(connection: {
       userId: connection.created_by,
       existingLocalAccountId: link.local_account_id,
       linkId: link.id,
-      name: metadata?.name ?? metadata?.product ?? connection.institution_name ?? "Bank account",
+      // metadata.name is the account HOLDER's name (e.g. "AZZAM,ANA PAULA" on a joint account) -
+      // not a useful account label. The institution name (e.g. "Nordea") is what the dashboard
+      // should show, matching how Coinbase accounts are named by ticker rather than Coinbase's own
+      // inconsistent account.name.
+      name: connection.institution_name ?? metadata?.product ?? "Bank account",
       type: "bank",
       currency: balance?.currency ?? "EUR",
       balance: balance?.amount ?? 0,
