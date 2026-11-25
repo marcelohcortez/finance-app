@@ -791,13 +791,14 @@ export default function Home() {
     }
   };
 
-  // An investment with no exchange rates yet (added before currencies existed, or the price job
-  // hasn't run since) would be totalled unconverted - e.g. USD counted as if it were SEK. Fetch
-  // them once per page load instead of waiting for the next scheduled run.
+  // An investment with no exchange rates yet (added before currencies existed) would be totalled
+  // unconverted - e.g. USD counted as if it were SEK - and one that has never been priced is still
+  // sitting at its purchase price. Refresh once per page load instead of waiting for the next
+  // scheduled run.
   const autoRefreshedPrices = useRef(false);
   useEffect(() => {
     if (loading || !session || autoRefreshedPrices.current) return;
-    if (investments.some((investment) => !investment.reference_rates)) {
+    if (investments.some((investment) => !investment.reference_rates || !investment.last_price_update)) {
       autoRefreshedPrices.current = true;
       void refreshPricesNow();
     }
