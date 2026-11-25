@@ -167,6 +167,7 @@ const TOOLS = [
         purchase_price: { type: "number" },
         purchase_date: { type: "string", description: "YYYY-MM-DD" },
         current_price: { type: "number", description: "Defaults to purchase_price" },
+        currency: { type: "string", enum: ["SEK", "BRL", "EUR", "USD"], description: "Currency of purchase_price/current_price. Defaults to USD." },
       },
       required: ["asset_type", "asset_symbol", "quantity", "purchase_price", "purchase_date"],
     },
@@ -180,6 +181,8 @@ const TOOLS = [
         id: { type: "string", description: "Investment id, from list_investments" },
         quantity: { type: "number" },
         current_price: { type: "number" },
+        purchase_price: { type: "number" },
+        currency: { type: "string", enum: ["SEK", "BRL", "EUR", "USD"], description: "Currency of purchase_price/current_price" },
       },
       required: ["id"],
     },
@@ -196,7 +199,7 @@ const TOOLS = [
   {
     name: "get_financial_summary",
     description:
-      "Net worth by currency, total invested value/cost/gain, and bills due in the next 30 days. A quick overall snapshot.",
+      "Net worth and invested value/cost/gain (each by currency), and bills due in the next 30 days. A quick overall snapshot.",
     inputSchema: { type: "object", properties: {} },
   },
 ];
@@ -457,6 +460,7 @@ async function callTool(userId: string, householdId: string, name: string, args:
       if (typeof args.purchase_date !== "string") throw new ToolError("purchase_date is required");
       const quantity = num(args.quantity, "quantity");
       const purchasePrice = num(args.purchase_price, "purchase_price");
+      const currency = args.currency === undefined ? "USD" : investmentCurrency(args.currency);
       const { data, error } = await supabaseAdmin
         .from("investments")
         .insert({
@@ -468,6 +472,7 @@ async function callTool(userId: string, householdId: string, name: string, args:
           quantity,
           purchase_price: purchasePrice,
           purchase_date: args.purchase_date,
+          currency,
           current_price: typeof args.current_price === "number" ? args.current_price : purchasePrice,
         })
         .select()
@@ -480,6 +485,8 @@ async function callTool(userId: string, householdId: string, name: string, args:
       if (typeof args.id !== "string") throw new ToolError("id is required");
       const patch: Record<string, unknown> = {};
       if (args.quantity !== undefined) patch.quantity = num(args.quantity, "quantity");
+      if (args.purchase_price !== undefined) patch.purchase_price = num(args.purchase_price, "purchase_price");
+      if (args.currency !== undefined) patch.currency = investmentCurrency(args.currency);
       if (args.current_price !== undefined) {
         patch.current_price = num(args.current_price, "current_price");
         patch.last_price_update = new Date().toISOString();
@@ -517,10 +524,17 @@ async function callTool(userId: string, householdId: string, name: string, args:
   }
 }
 
+function investmentCurrency(value: unknown): string {
+  if (value !== "SEK" && value !== "BRL" && value !== "EUR" && value !== "USD") {
+    throw new ToolError("currency must be one of SEK, BRL, EUR, USD");
+  }
+  return value;
+}
+
 async function getFinancialSummary(householdId: string) {
   const [accountsRes, investmentsRes, billsRes] = await Promise.all([
     supabaseAdmin.from("accounts").select("currency, current_balance").eq("household_id", householdId),
-    supabaseAdmin.from("investments").select("quantity, purchase_price, current_price").eq("household_id", householdId),
+    supabaseAdmin.from("investments").select("quantity, purchase_price, current_price, currency").eq("household_id", householdId),
     supabaseAdmin.from("bills").select("name, amount, due_date, paid").eq("household_id", householdId).eq("paid", false),
   ]);
   if (accountsRes.error) throw accountsRes.error;
@@ -532,11 +546,14 @@ async function getFinancialSummary(householdId: string) {
     netWorthByCurrency[account.currency] = (netWorthByCurrency[account.currency] ?? 0) + Number(account.current_balance);
   }
 
-  let investmentsValue = 0;
-  let investmentsCost = 0;
+  // Per currency, like net worth - investments can now be held in different currencies, so one
+  // summed figure would add SEK to USD.
+  const investmentsByCurrency: Record<string, { value: number; cost: number; gain: number }> = {};
   for (const investment of investmentsRes.data ?? []) {
-    investmentsValue += investment.quantity * investment.current_price;
-    investmentsCost += investment.quantity * investment.purchase_price;
+    const entry = (investmentsByCurrency[investment.currency] ??= { value: 0, cost: 0, gain: 0 });
+    entry.value += investment.quantity * investment.current_price;
+    entry.cost += investment.quantity * investment.purchase_price;
+    entry.gain = entry.value - entry.cost;
   }
 
   const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -546,11 +563,7 @@ async function getFinancialSummary(householdId: string) {
 
   return {
     net_worth_by_currency: netWorthByCurrency,
-    investments: {
-      value: investmentsValue,
-      cost: investmentsCost,
-      gain: investmentsValue - investmentsCost,
-    },
+    investments_by_currency: investmentsByCurrency,
     unpaid_bills_total: (billsRes.data ?? []).reduce((sum, bill) => sum + Number(bill.amount), 0),
     bills_due_within_30_days: upcomingBills,
   };

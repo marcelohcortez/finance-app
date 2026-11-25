@@ -44,6 +44,8 @@ const investment = (overrides: Partial<InvestmentRow>): InvestmentRow => ({
   current_price: 100,
   last_price_update: null,
   created_at: "2026-01-01T00:00:00Z",
+  currency: "USD",
+  reference_rates: null,
   ...overrides,
 });
 
@@ -136,6 +138,25 @@ describe("investmentValue / investmentCost", () => {
     const investments = [investment({ quantity: 2, current_price: 150, purchase_price: 100 }), investment({ quantity: 1, current_price: 50, purchase_price: 40 })];
     expect(investmentsTotalValue(investments)).toBe(350);
     expect(investmentsTotalCost(investments)).toBe(240);
+  });
+
+  it("converts into the display currency using the investment's reference rates", () => {
+    const usd = investment({ quantity: 2, current_price: 100, purchase_price: 50, currency: "USD", reference_rates: { USD: 1, SEK: 10 } });
+    expect(investmentValue(usd, "SEK")).toBe(2000);
+    expect(investmentCost(usd, "SEK")).toBe(1000);
+    expect(investmentValue(usd, "USD")).toBe(200);
+  });
+
+  it("falls back to the unconverted amount when rates haven't been fetched yet", () => {
+    expect(investmentValue(investment({ quantity: 1, current_price: 100, currency: "USD", reference_rates: null }), "SEK")).toBe(100);
+  });
+
+  it("totals investments held in different currencies in one display currency", () => {
+    const investments = [
+      investment({ quantity: 1, current_price: 100, currency: "USD", reference_rates: { USD: 1, SEK: 10 } }),
+      investment({ quantity: 1, current_price: 500, currency: "SEK", reference_rates: { SEK: 1, USD: 0.1 } }),
+    ];
+    expect(investmentsTotalValue(investments, "SEK")).toBe(1500);
   });
 });
 

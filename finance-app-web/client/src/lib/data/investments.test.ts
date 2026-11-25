@@ -10,6 +10,7 @@ import {
   investmentCost,
   investmentValue,
   listInvestments,
+  updateInvestment,
   updateInvestmentPrice,
   type InvestmentRow,
 } from "./investments";
@@ -76,6 +77,23 @@ describe("investments data layer", () => {
     });
     expect(builder.eq).toHaveBeenCalledWith("id", "inv1");
     vi.useRealTimers();
+  });
+
+  it("edits an investment by id and returns the updated row", async () => {
+    const row = { id: "inv1", asset_symbol: "ANT", currency: "SEK" };
+    const builder = createQueryBuilder({ data: row, error: null });
+    supabaseMock.from.mockReturnValue(builder);
+
+    const result = await updateInvestment("inv1", { asset_symbol: "ANT", currency: "SEK" });
+
+    expect(result).toBe(row);
+    expect(builder.update).toHaveBeenCalledWith({ asset_symbol: "ANT", currency: "SEK" });
+    expect(builder.eq).toHaveBeenCalledWith("id", "inv1");
+  });
+
+  it("throws when an edit fails", async () => {
+    supabaseMock.from.mockReturnValue(createQueryBuilder({ data: null, error: new Error("nope") }));
+    await expect(updateInvestment("inv1", { quantity: 1 })).rejects.toThrow("nope");
   });
 
   it("deletes an investment by id", async () => {

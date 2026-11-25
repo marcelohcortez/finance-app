@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useAuth } from "@/contexts/AuthContext";
 import { useFinanceData } from "@/hooks/useFinanceData";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
+import { CURRENCIES, formatMoney, type CurrencyCode } from "@/lib/currency";
 import {
   accountDisplayValue,
   BILL_CATEGORY_COLORS,
@@ -29,7 +30,7 @@ import {
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, setBillPaid, type BillRow } from "@/lib/data/bills";
 import type { CategoryRow } from "@/lib/data/categories";
-import { createInvestment, type InvestmentRow } from "@/lib/data/investments";
+import { createInvestment, updateInvestment, type InvestmentRow } from "@/lib/data/investments";
 import { createTransaction, type TransactionRow } from "@/lib/data/transactions";
 import {
   ArrowDownLeft,
@@ -47,6 +48,7 @@ import {
   Landmark,
   LayoutDashboard,
   Menu,
+  Pencil,
   Plus,
   Search,
   ShoppingBasket,
@@ -339,30 +341,49 @@ function BillModal({
   );
 }
 
+type InvestmentFormInput = {
+  assetType: "crypto" | "stock";
+  symbol: string;
+  quantity: number;
+  purchasePrice: number;
+  purchaseDate: string;
+  purchaseTime: string;
+  currency: CurrencyCode;
+};
+
+// Used for both adding and editing: pass `investment` to edit it (fields prefill, saving calls
+// onSave with the new values), omit it to add a new one.
 function InvestmentModal({
+  investment,
   onClose,
-  onAdd,
+  onSave,
 }: {
+  investment?: InvestmentRow;
   onClose: () => void;
-  onAdd: (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string; purchaseTime: string }) => void;
+  onSave: (input: InvestmentFormInput) => void;
 }) {
-  const [assetType, setAssetType] = useState<"crypto" | "stock">("stock");
-  const [symbol, setSymbol] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [purchasePrice, setPurchasePrice] = useState("");
-  const [purchaseDate, setPurchaseDate] = useState("");
-  const [purchaseTime, setPurchaseTime] = useState("");
+  const { currency: displayCurrency } = useCurrencyFormatter();
+  const editing = Boolean(investment);
+  // purchase_date is a timestamptz; a stored midnight means "no time given" (time is optional).
+  const storedTime = investment?.purchase_date.slice(11, 16) ?? "";
+  const [assetType, setAssetType] = useState<"crypto" | "stock">(investment?.asset_type ?? "stock");
+  const [symbol, setSymbol] = useState(investment?.asset_symbol ?? "");
+  const [quantity, setQuantity] = useState(investment ? String(investment.quantity) : "");
+  const [purchasePrice, setPurchasePrice] = useState(investment ? String(investment.purchase_price) : "");
+  const [purchaseDate, setPurchaseDate] = useState(investment?.purchase_date.slice(0, 10) ?? "");
+  const [purchaseTime, setPurchaseTime] = useState(storedTime === "00:00" ? "" : storedTime);
+  const [investmentCurrency, setInvestmentCurrency] = useState<CurrencyCode>(investment?.currency ?? displayCurrency);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!symbol.trim() || !quantity || Number(quantity) <= 0 || !purchasePrice || Number(purchasePrice) <= 0 || !purchaseDate) return;
-    onAdd({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate, purchaseTime });
+    onSave({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate, purchaseTime, currency: investmentCurrency });
   };
 
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="entry-modal" role="dialog" aria-modal="true" aria-labelledby="investment-title">
-        <div className="modal-head"><div><SectionEyebrow>New position</SectionEyebrow><h2 id="investment-title">Add an investment</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
+        <div className="modal-head"><div><SectionEyebrow>{editing ? "Edit position" : "New position"}</SectionEyebrow><h2 id="investment-title">{editing ? "Edit investment" : "Add an investment"}</h2></div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={19} /></button></div>
         <form onSubmit={submit}>
           <div className="entry-tabs"><button type="button" className={assetType === "stock" ? "active" : ""} onClick={() => setAssetType("stock")}>Stock</button><button type="button" className={assetType === "crypto" ? "active" : ""} onClick={() => setAssetType("crypto")}>Crypto</button></div>
           <label>Symbol<input autoFocus value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. AAPL, BTC" /></label>
@@ -370,14 +391,17 @@ function InvestmentModal({
             <label>Quantity<input inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder="e.g. 0.5 or 12" /></label>
             <label>Price per unit, at purchase<input inputMode="decimal" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="0.00" /></label>
           </div>
+          <label>Currency<select value={investmentCurrency} onChange={(event) => setInvestmentCurrency(event.target.value as CurrencyCode)}>{CURRENCIES.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>
           <div className="form-grid">
             <label>Purchase date<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
             <label>Time (optional)<input type="time" value={purchaseTime} onChange={(event) => setPurchaseTime(event.target.value)} /></label>
           </div>
           <p className="connections-meta">
-            Starts valued at your purchase price (no gain/loss shown yet) - the current price updates automatically within a few hours, then gain/loss is tracked from there.
+            {editing
+              ? "If you change the symbol, type or currency, the current price resets to your purchase price until the next price refresh."
+              : "The purchase price is in the currency above. It starts valued at that price (no gain/loss shown yet) - the current price updates automatically, then gain/loss is tracked from there."}
           </p>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary"><Plus size={16} /> Add investment</button></div>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Cancel</button><button type="submit" className="button primary">{editing ? <><Check size={16} /> Save changes</> : <><Plus size={16} /> Add investment</>}</button></div>
         </form>
       </div>
     </div>
@@ -414,8 +438,8 @@ function Overview({
   // Crypto lives in the Investments tab now, alongside manually-tracked positions - it's all "an
   // investment" from Marcelo's point of view, not "money on hand".
   const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto"), [accounts]);
-  const totalInvestmentValue = investmentsTotalValue(investments);
-  const totalInvestmentCost = investmentsTotalCost(investments);
+  const totalInvestmentValue = investmentsTotalValue(investments, currency);
+  const totalInvestmentCost = investmentsTotalCost(investments, currency);
   const totalGain = totalInvestmentValue - totalInvestmentCost;
   const liquid = liquidAccountsTotal(accounts, currency);
   const invested = investedTotal(accounts, investments, currency);
@@ -533,12 +557,14 @@ function InvestmentsView({
   investments,
   onNotice,
   onOpenInvestmentModal,
+  onEditInvestment,
   onSynced,
 }: {
   accounts: AccountRow[];
   investments: InvestmentRow[];
   onNotice: (message: string) => void;
   onOpenInvestmentModal: () => void;
+  onEditInvestment: (investment: InvestmentRow) => void;
   onSynced: () => void;
 }) {
   const { session } = useAuth();
@@ -548,8 +574,9 @@ function InvestmentsView({
   // specifically, only a current value that folds into the portfolio total.
   const cryptoAccounts = accounts.filter((account) => account.type === "crypto" && account.current_balance !== 0);
   const cryptoValue = cryptoAccounts.reduce((sum, account) => sum + accountDisplayValue(account, currency), 0);
-  const totalValue = investmentsTotalValue(investments) + cryptoValue;
-  const totalGain = investmentsTotalValue(investments) - investmentsTotalCost(investments);
+  // Each investment has its own currency, so totals are converted into the display currency.
+  const totalValue = investmentsTotalValue(investments, currency) + cryptoValue;
+  const totalGain = investmentsTotalValue(investments, currency) - investmentsTotalCost(investments, currency);
   const positionCount = investments.length + cryptoAccounts.length;
   const [syncing, setSyncing] = useState(false);
 
@@ -606,7 +633,7 @@ function InvestmentsView({
                 <InvestmentBadge symbol={account.currency} type="crypto" />
                 <div className="investment-main">
                   <div className="investment-name-row"><h3>{ASSET_NAMES[account.currency] ?? account.currency}</h3></div>
-                  <p>{formatCryptoQuantity(account.current_balance)} {account.currency} · Synced from Coinbase</p>
+                  <p>{formatCryptoQuantity(account.current_balance)} {account.currency} · Synced from Coinbase (read-only)</p>
                 </div>
                 <div className="investment-price">
                   <strong>{hasRate ? formatCurrency(accountDisplayValue(account, currency), 0) : "Price pending"}</strong>
@@ -616,8 +643,12 @@ function InvestmentsView({
             );
           })}
           {investments.map((investment) => {
+            // Shown in the investment's own currency; the converted value is added beside it when
+            // that differs from the display currency.
             const value = investmentValue(investment);
             const gain = value - investmentCost(investment);
+            const own = (amount: number, decimals = 2) => formatMoney(amount, investment.currency, decimals);
+            const convertedNote = investment.currency !== currency ? " · ≈ " + formatCurrency(investmentValue(investment, currency), 0) : "";
             const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol;
             const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0;
             return (
@@ -625,17 +656,17 @@ function InvestmentsView({
                 <InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} />
                 <div className="investment-main">
                   <div className="investment-name-row"><h3>{name}</h3></div>
-                  <p>{investment.quantity} {investment.asset_symbol} · Avg. {formatCurrency(investment.purchase_price)}</p>
+                  <p>{investment.quantity} {investment.asset_symbol} · Avg. {own(investment.purchase_price)}</p>
                 </div>
                 <div className="investment-price">
-                  <strong>{formatCurrency(value, 0)}</strong>
-                  <span>Price {formatCurrency(investment.current_price, 2)}</span>
+                  <strong>{own(value, 0)}</strong>
+                  <span>Price {own(investment.current_price, 2)}{convertedNote}</span>
                 </div>
                 <div className="investment-gain">
-                  <strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(gain), 0)}</strong>
+                  <strong className={gain >= 0 ? "positive-text" : "negative-text"}>{gain >= 0 ? "+" : "−"}{own(Math.abs(gain), 0)}</strong>
                   <span>{gain >= 0 ? "+" : "−"}{Math.abs(gainPct).toFixed(1)}% overall</span>
                 </div>
-                <button className="icon-button subtle" aria-label={`More options for ${name}`} onClick={() => onNotice(`More options for ${name} are coming in a future release`)}><Ellipsis size={18} /></button>
+                <button className="icon-button subtle" aria-label={`Edit ${name}`} title="Edit" onClick={() => onEditInvestment(investment)}><Pencil size={17} /></button>
               </div>
             );
           })}
@@ -658,7 +689,7 @@ function DashboardLoading() {
 }
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { currency } = useCurrencyFormatter();
   const financeData = useFinanceData();
   const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions, setInvestments } = financeData;
@@ -671,6 +702,7 @@ export default function Home() {
   const [modalOpen, setModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [investmentModalOpen, setInvestmentModalOpen] = useState(false);
+  const [editingInvestment, setEditingInvestment] = useState<InvestmentRow | null>(null);
   const [notice, setNotice] = useState("");
   const [unreadTips, setUnreadTips] = useState(0);
 
@@ -710,12 +742,26 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const addInvestment = async (input: { assetType: "crypto" | "stock"; symbol: string; quantity: number; purchasePrice: number; purchaseDate: string; purchaseTime: string }) => {
+  // Fetches today's price (and FX rates) for tracked investments right after an add/edit, so the
+  // new numbers show up now instead of at the next cron run. Best-effort: the add/edit itself has
+  // already succeeded, so a failure here just leaves the previous price in place.
+  const refreshPricesNow = async () => {
+    if (!session) return;
+    try {
+      await fetch("/api/connections/prices", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      await refetch();
+    } catch {
+      // See comment above.
+    }
+  };
+
+  // Time is optional - purchase_date is a timestamptz either way, so a date-only value (no time
+  // given) is still valid, just less precise (interpreted as midnight).
+  const purchaseTimestamp = (input: InvestmentFormInput) => (input.purchaseTime ? `${input.purchaseDate}T${input.purchaseTime}:00` : input.purchaseDate);
+
+  const addInvestment = async (input: InvestmentFormInput) => {
     if (!user || !householdId) return;
     try {
-      // Time is optional - purchase_date is a timestamptz either way, so a date-only value
-      // (no time given) is still valid, just less precise (interpreted as midnight).
-      const purchaseTimestamp = input.purchaseTime ? `${input.purchaseDate}T${input.purchaseTime}:00` : input.purchaseDate;
       const investment = await createInvestment({
         user_id: user.id,
         household_id: householdId,
@@ -723,16 +769,41 @@ export default function Home() {
         asset_symbol: input.symbol,
         quantity: input.quantity,
         purchase_price: input.purchasePrice,
-        purchase_date: purchaseTimestamp,
-        // No live price feed yet - starts at purchase price (0 gain) rather than the DB's default
-        // of 0, which would otherwise render as an immediate, nonsensical -100% loss.
+        purchase_date: purchaseTimestamp(input),
+        currency: input.currency,
+        // Starts at the purchase price (0 gain) rather than the DB's default of 0, which would
+        // render as an immediate, nonsensical -100% loss, until the price refresh below lands.
         current_price: input.purchasePrice,
       });
       setInvestments((current) => [...current, investment]);
       setInvestmentModalOpen(false);
       notify("Investment added");
+      void refreshPricesNow();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Couldn't add that investment");
+    }
+  };
+
+  const saveInvestmentEdit = async (original: InvestmentRow, input: InvestmentFormInput) => {
+    try {
+      const identityChanged = original.asset_symbol !== input.symbol || original.asset_type !== input.assetType || original.currency !== input.currency;
+      const updated = await updateInvestment(original.id, {
+        asset_type: input.assetType,
+        asset_symbol: input.symbol,
+        quantity: input.quantity,
+        purchase_price: input.purchasePrice,
+        purchase_date: purchaseTimestamp(input),
+        currency: input.currency,
+        // The stored current price belongs to the old symbol/currency, so it would be wrong
+        // (not just stale) after changing either - fall back to the purchase price until refreshed.
+        ...(identityChanged ? { current_price: input.purchasePrice } : {}),
+      });
+      setInvestments((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setEditingInvestment(null);
+      notify("Investment updated");
+      void refreshPricesNow();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't save that investment");
     }
   };
 
@@ -841,7 +912,7 @@ export default function Home() {
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onSelectSection={selectSection} onNotice={notify} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onNotice={notify} />}
-              {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onSynced={refetch} />}
+              {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onEditInvestment={setEditingInvestment} onSynced={refetch} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
               {activeSection === "settings" && <SettingsView />}
               {activeSection === "admin" && <AdminView />}
@@ -851,7 +922,8 @@ export default function Home() {
       </main>
       {modalOpen && <Modal accounts={accounts} categories={categories} onClose={() => setModalOpen(false)} onAdd={addTransaction} />}
       {billModalOpen && <BillModal accounts={accounts} onClose={() => setBillModalOpen(false)} onAdd={addBill} />}
-      {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onAdd={addInvestment} />}
+      {investmentModalOpen && <InvestmentModal onClose={() => setInvestmentModalOpen(false)} onSave={addInvestment} />}
+      {editingInvestment && <InvestmentModal key={editingInvestment.id} investment={editingInvestment} onClose={() => setEditingInvestment(null)} onSave={(input) => saveInvestmentEdit(editingInvestment, input)} />}
       {notice && <div className="toast" role="status"><span><Check size={15} /></span>{notice}</div>}
     </div>
   );
