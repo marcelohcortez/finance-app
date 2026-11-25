@@ -12,7 +12,15 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
+export type SyncResult = {
+  connectionId: string;
+  accountsSynced: number;
+  transactionsSynced: number;
+  // TEMPORARY diagnostic for the Novo Banco "0 accounts synced" investigation - the getSession
+  // recheck's try/catch swallows errors silently; this surfaces what actually happened instead of
+  // guessing again. Remove once resolved.
+  sessionDebug?: { status?: string; accountUidCount?: number; error?: string };
+};
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -203,9 +211,11 @@ export async function syncEnableBankingConnection(connection: {
   // created (see getSession's own comment - some ASPSPs need a second, asynchronous approval step
   // in the PSU's banking app before the account list is actually populated).
   let links = existingLinks;
+  let sessionDebug: { status?: string; accountUidCount?: number; error?: string } | undefined;
   if (connection.provider_session_id_encrypted) {
     try {
       const session = await getSession(decryptSecret(connection.provider_session_id_encrypted));
+      sessionDebug = { status: session.status, accountUidCount: session.accountUids.length };
       const knownUids = new Set((existingLinks ?? []).map((link) => link.external_account_id));
       const newUids = session.accountUids.filter((uid) => !knownUids.has(uid));
       if (newUids.length > 0) {
@@ -220,8 +230,9 @@ export async function syncEnableBankingConnection(connection: {
         if (refetchError) throw new Error(refetchError.message);
         links = refreshed;
       }
-    } catch {
+    } catch (err) {
       // Session may be expired/closed - fall through and sync whatever links already exist.
+      sessionDebug = { ...sessionDebug, error: err instanceof Error ? err.message : String(err) };
     }
   }
 
@@ -254,7 +265,7 @@ export async function syncEnableBankingConnection(connection: {
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, sessionDebug };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
