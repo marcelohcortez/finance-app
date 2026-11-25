@@ -11,17 +11,7 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // and client/src are separate build contexts.
 const SUPPORTED_CURRENCIES = ["SEK", "BRL", "EUR", "USD"] as const;
 
-export type SyncResult = {
-  connectionId: string;
-  accountsSynced: number;
-  transactionsSynced: number;
-  // TEMPORARY diagnostic - how many raw transactions Enable Banking actually returned, before
-  // mapping/filtering. Lets us tell "the bank really has no transactions" apart from "the Berlin
-  // Group field mapping is wrong and silently dropping real ones" without exposing their content.
-  // Remove once the mapping is confirmed against a real response.
-  rawTransactionCount?: number;
-  rawSample?: Record<string, unknown>;
-};
+export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
 
@@ -47,9 +37,6 @@ export function pickPrimaryBalance(
   return { amount: chosen.amount, currency: chosen.currency };
 }
 
-// Returns null for zero-amount entries (Coinbase's transaction history includes non-monetary
-// events - e.g. pending requests - that aren't real money movements) since the transactions table
-// requires amount > 0, same as a real deposit/withdrawal/trade would.
 // Keeps only the currencies this app actually offers (see SUPPORTED_CURRENCIES), parsed to
 // numbers, dropping anything Coinbase didn't quote a rate for.
 export function extractReferencePrices(rates: Record<string, string>): Record<string, number> {
@@ -63,6 +50,9 @@ export function extractReferencePrices(rates: Record<string, string>): Record<st
   return result;
 }
 
+// Returns null for zero-amount entries (Coinbase's transaction history includes non-monetary
+// events - e.g. pending requests - that aren't real money movements) since the transactions table
+// requires amount > 0, same as a real deposit/withdrawal/trade would.
 export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTransaction | null {
   const amount = Number(tx.amount.amount);
   if (amount === 0) return null;
@@ -75,29 +65,31 @@ export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTrans
   };
 }
 
-// Field names follow the Berlin Group NextGenPSD2 standard Enable Banking is built on (see
-// BANK_CONNECTIONS_RESEARCH.md) - NOT independently verified against a live response yet, since
-// no real consent flow has been completed through the UI. Defensive/nullable throughout; returns
-// null for anything that doesn't match so one malformed record can't crash the whole sync.
+// Field names confirmed against a real response from Enable Banking's Nordea integration
+// 2026-11-25 (see BANK_CONNECTIONS_RESEARCH.md) - snake_case throughout, not the camelCase
+// originally guessed from generic Berlin Group docs, which silently dropped every real transaction
+// (0 synced out of 145 returned) until this was fixed. transaction_id was null in the real
+// response; entry_reference is what's actually populated and stable. remittance_information is an
+// array of strings, not a single string. Defensive/nullable throughout; returns null for anything
+// that doesn't match so one malformed record can't crash the whole sync.
 export function mapEnableBankingTransaction(tx: Record<string, unknown>): NormalizedTransaction | null {
-  const transactionAmount = tx.transactionAmount as { amount?: string; currency?: string } | undefined;
+  const transactionAmount = tx.transaction_amount as { amount?: string; currency?: string } | undefined;
   const rawAmount = transactionAmount?.amount;
-  const externalId = tx.transactionId ?? tx.entryReference;
-  const date = tx.bookingDate ?? tx.valueDate;
+  const externalId = (tx.entry_reference as string | undefined) ?? (tx.transaction_id as string | undefined);
+  const date = (tx.booking_date as string | undefined) ?? (tx.value_date as string | undefined);
   if (typeof externalId !== "string" || typeof rawAmount !== "string" || typeof date !== "string") return null;
 
   const amount = Number(rawAmount);
-  if (Number.isNaN(amount)) return null;
+  if (Number.isNaN(amount) || amount === 0) return null;
 
-  const creditDebitIndicator = tx.creditDebitIndicator;
+  const creditDebitIndicator = tx.credit_debit_indicator;
   const direction: "credit" | "debit" =
     creditDebitIndicator === "CRDT" ? "credit" : creditDebitIndicator === "DBIT" ? "debit" : amount >= 0 ? "credit" : "debit";
 
-  const description =
-    (tx.remittanceInformationUnstructured as string | undefined) ??
-    (tx.creditorName as string | undefined) ??
-    (tx.debtorName as string | undefined) ??
-    null;
+  const remittance = tx.remittance_information;
+  const description = Array.isArray(remittance) && remittance.length > 0
+    ? remittance.filter((part): part is string => typeof part === "string").join(" ")
+    : ((tx.creditor as { name?: string } | null)?.name ?? (tx.debtor as { name?: string } | null)?.name ?? null);
 
   return { externalId, amount: Math.abs(amount), direction, description, date };
 }
@@ -206,8 +198,6 @@ export async function syncEnableBankingConnection(connection: {
   if (error) throw new Error(error.message);
 
   let transactionsSynced = 0;
-  let rawTransactionCount = 0;
-  let rawSample: Record<string, unknown> | undefined;
   for (const link of links ?? []) {
     const balances = await getBalances(link.external_account_id);
     const balance = pickPrimaryBalance(balances);
@@ -228,13 +218,11 @@ export async function syncEnableBankingConnection(connection: {
 
     const dateFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const { transactions } = await getTransactions(link.external_account_id, { dateFrom });
-    rawTransactionCount += transactions.length;
-    if (!rawSample && transactions.length > 0) rawSample = transactions[0];
     const normalized = transactions.map(mapEnableBankingTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawTransactionCount, rawSample };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
