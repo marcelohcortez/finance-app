@@ -193,7 +193,10 @@ function SharingSection() {
 // actual API (see BANK_CONNECTIONS_RESEARCH.md §6a), pending a reply from their support team.
 const BANK_OPTIONS = [
   { label: "Nordea (Sweden)", aspspName: "Nordea", aspspCountry: "SE" },
-  { label: "Novo Banco (Portugal)", aspspName: "Novo Banco", aspspCountry: "PT" },
+  // Enable Banking's actual aspsp name is "novobanco" (one word, lowercase) - confirmed via
+  // GET /api/connections/aspsps?country=PT, not the "Novo Banco" spelling everywhere else
+  // (including Enable Banking's own docs page) uses, which produced a "wrong ASPSP" error.
+  { label: "Novo Banco (Portugal)", aspspName: "novobanco", aspspCountry: "PT" },
 ];
 
 function daysUntil(iso: string): number {
