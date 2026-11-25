@@ -20,6 +20,7 @@ export type SyncResult = {
   // Group field mapping is wrong and silently dropping real ones" without exposing their content.
   // Remove once the mapping is confirmed against a real response.
   rawTransactionCount?: number;
+  rawSample?: Record<string, unknown>;
 };
 export type SyncError = { connectionId: string; message: string };
 export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
@@ -206,6 +207,7 @@ export async function syncEnableBankingConnection(connection: {
 
   let transactionsSynced = 0;
   let rawTransactionCount = 0;
+  let rawSample: Record<string, unknown> | undefined;
   for (const link of links ?? []) {
     const balances = await getBalances(link.external_account_id);
     const balance = pickPrimaryBalance(balances);
@@ -227,11 +229,12 @@ export async function syncEnableBankingConnection(connection: {
     const dateFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const { transactions } = await getTransactions(link.external_account_id, { dateFrom });
     rawTransactionCount += transactions.length;
+    if (!rawSample && transactions.length > 0) rawSample = transactions[0];
     const normalized = transactions.map(mapEnableBankingTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
     transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
   }
 
-  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawTransactionCount };
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced, rawTransactionCount, rawSample };
 }
 
 // Coinbase has no per-connection OAuth session (the API key is a single static credential - see
