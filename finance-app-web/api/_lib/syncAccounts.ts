@@ -1,0 +1,276 @@
+import { listAccounts as listCoinbaseAccounts, listTransactions as listCoinbaseTransactions, type CoinbaseTransaction } from "./coinbase.js";
+import { getBalances, getTransactions } from "./enablebanking.js";
+import { supabaseAdmin } from "./supabaseAdmin.js";
+
+export type SyncResult = { connectionId: string; accountsSynced: number; transactionsSynced: number };
+export type SyncError = { connectionId: string; message: string };
+export type SyncSummary = { results: SyncResult[]; errors: SyncError[] };
+
+// ---------- pure mapping helpers (tested in syncAccounts.test.ts) ----------
+
+export type NormalizedTransaction = {
+  externalId: string;
+  amount: number;
+  direction: "credit" | "debit";
+  description: string | null;
+  date: string;
+};
+
+// Enable Banking's balances array can hold several balance types (booked, available, ...) with no
+// single documented "the" balance - "closing booked" is the closest to a bank statement figure,
+// so it's preferred when present; otherwise the first entry is a reasonable fallback.
+export function pickPrimaryBalance(
+  balances: { name: string; amount: number; currency: string; balanceType: string }[],
+): { amount: number; currency: string } | null {
+  if (balances.length === 0) return null;
+  const closingBooked = balances.find((b) => b.balanceType === "CLBD" || /closing booked/i.test(b.name));
+  const chosen = closingBooked ?? balances[0];
+  return { amount: chosen.amount, currency: chosen.currency };
+}
+
+export function mapCoinbaseTransaction(tx: CoinbaseTransaction): NormalizedTransaction {
+  const amount = Number(tx.amount.amount);
+  return {
+    externalId: tx.id,
+    amount: Math.abs(amount),
+    direction: amount >= 0 ? "credit" : "debit",
+    description: tx.type,
+    date: tx.created_at,
+  };
+}
+
+// Field names follow the Berlin Group NextGenPSD2 standard Enable Banking is built on (see
+// BANK_CONNECTIONS_RESEARCH.md) - NOT independently verified against a live response yet, since
+// no real consent flow has been completed through the UI. Defensive/nullable throughout; returns
+// null for anything that doesn't match so one malformed record can't crash the whole sync.
+export function mapEnableBankingTransaction(tx: Record<string, unknown>): NormalizedTransaction | null {
+  const transactionAmount = tx.transactionAmount as { amount?: string; currency?: string } | undefined;
+  const rawAmount = transactionAmount?.amount;
+  const externalId = tx.transactionId ?? tx.entryReference;
+  const date = tx.bookingDate ?? tx.valueDate;
+  if (typeof externalId !== "string" || typeof rawAmount !== "string" || typeof date !== "string") return null;
+
+  const amount = Number(rawAmount);
+  if (Number.isNaN(amount)) return null;
+
+  const creditDebitIndicator = tx.creditDebitIndicator;
+  const direction: "credit" | "debit" =
+    creditDebitIndicator === "CRDT" ? "credit" : creditDebitIndicator === "DBIT" ? "debit" : amount >= 0 ? "credit" : "debit";
+
+  const description =
+    (tx.remittanceInformationUnstructured as string | undefined) ??
+    (tx.creditorName as string | undefined) ??
+    (tx.debtorName as string | undefined) ??
+    null;
+
+  return { externalId, amount: Math.abs(amount), direction, description, date };
+}
+
+// ---------- DB orchestration ----------
+
+type AccountUpsertInput = {
+  householdId: string;
+  userId: string;
+  existingLocalAccountId: string | null;
+  linkId: string;
+  name: string;
+  type: "bank" | "crypto";
+  currency: string;
+  balance: number;
+  institution: string | null;
+  source: "enablebanking" | "coinbase";
+};
+
+async function upsertLocalAccount(input: AccountUpsertInput): Promise<string> {
+  if (input.existingLocalAccountId) {
+    await supabaseAdmin.from("accounts").update({ current_balance: input.balance }).eq("id", input.existingLocalAccountId);
+    return input.existingLocalAccountId;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("accounts")
+    .insert({
+      user_id: input.userId,
+      household_id: input.householdId,
+      name: input.name,
+      type: input.type,
+      currency: input.currency,
+      current_balance: input.balance,
+      institution: input.institution,
+      source: input.source,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "Could not create the synced account");
+
+  await supabaseAdmin.from("external_account_links").update({ local_account_id: data.id }).eq("id", input.linkId);
+  return data.id;
+}
+
+async function upsertTransactions(
+  accountId: string,
+  householdId: string,
+  userId: string,
+  source: "enablebanking" | "coinbase",
+  transactions: NormalizedTransaction[],
+): Promise<number> {
+  if (transactions.length === 0) return 0;
+  const rows = transactions.map((tx) => ({
+    user_id: userId,
+    household_id: householdId,
+    account_id: accountId,
+    amount: tx.amount,
+    direction: tx.direction,
+    description: tx.description,
+    date: tx.date,
+    source,
+    external_id: tx.externalId,
+    synced: true,
+  }));
+  // onConflict matches the partial unique index from migration 022 - re-running the sync updates
+  // rather than duplicates.
+  const { error } = await supabaseAdmin.from("transactions").upsert(rows, { onConflict: "account_id,external_id" });
+  if (error) throw new Error(error.message);
+  return rows.length;
+}
+
+async function getOrCreateLink(connectionId: string, householdId: string, externalAccountId: string, rawMetadata: unknown) {
+  const { data: existing } = await supabaseAdmin
+    .from("external_account_links")
+    .select("*")
+    .eq("connection_id", connectionId)
+    .eq("external_account_id", externalAccountId)
+    .maybeSingle();
+  if (existing) return existing;
+
+  const { data: created, error } = await supabaseAdmin
+    .from("external_account_links")
+    .insert({ household_id: householdId, connection_id: connectionId, external_account_id: externalAccountId, raw_metadata: rawMetadata ?? {} })
+    .select("*")
+    .single();
+  if (error || !created) throw new Error(error?.message ?? "Could not link the synced account");
+  return created;
+}
+
+export async function syncEnableBankingConnection(connection: {
+  id: string;
+  household_id: string;
+  created_by: string;
+  institution_name: string | null;
+}): Promise<SyncResult> {
+  const { data: links, error } = await supabaseAdmin
+    .from("external_account_links")
+    .select("*")
+    .eq("connection_id", connection.id);
+  if (error) throw new Error(error.message);
+
+  let transactionsSynced = 0;
+  for (const link of links ?? []) {
+    const balances = await getBalances(link.external_account_id);
+    const balance = pickPrimaryBalance(balances);
+
+    const metadata = link.raw_metadata as { name?: string; product?: string } | null;
+    const accountId = await upsertLocalAccount({
+      householdId: connection.household_id,
+      userId: connection.created_by,
+      existingLocalAccountId: link.local_account_id,
+      linkId: link.id,
+      name: metadata?.name ?? metadata?.product ?? connection.institution_name ?? "Bank account",
+      type: "bank",
+      currency: balance?.currency ?? "EUR",
+      balance: balance?.amount ?? 0,
+      institution: connection.institution_name,
+      source: "enablebanking",
+    });
+
+    const dateFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { transactions } = await getTransactions(link.external_account_id, { dateFrom });
+    const normalized = transactions.map(mapEnableBankingTransaction).filter((tx): tx is NormalizedTransaction => tx !== null);
+    transactionsSynced += await upsertTransactions(accountId, connection.household_id, connection.created_by, "enablebanking", normalized);
+  }
+
+  return { connectionId: connection.id, accountsSynced: links?.length ?? 0, transactionsSynced };
+}
+
+// Coinbase has no per-connection OAuth session (the API key is a single static credential - see
+// api/_lib/coinbase.ts) - this ensures the one external_connections row used to anchor its
+// account links and show status in Settings exists, auto-creating it on first run rather than
+// requiring a UI flow that wouldn't mean anything for a static key.
+async function ensureCoinbaseConnection(householdId: string, ownerUserId: string): Promise<{ id: string; status: string } | null> {
+  const { data: existing, error } = await supabaseAdmin
+    .from("external_connections")
+    .select("id, status")
+    .eq("household_id", householdId)
+    .eq("provider", "coinbase")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (existing) return existing;
+
+  const { data: created, error: insertError } = await supabaseAdmin
+    .from("external_connections")
+    .insert({ household_id: householdId, provider: "coinbase", institution_name: "Coinbase", status: "active", created_by: ownerUserId })
+    .select("id, status")
+    .single();
+  if (insertError || !created) throw new Error(insertError?.message ?? "Could not create the Coinbase connection");
+  return created;
+}
+
+export async function syncCoinbase(householdId: string, ownerUserId: string): Promise<SyncResult | null> {
+  const connection = await ensureCoinbaseConnection(householdId, ownerUserId);
+  if (!connection || connection.status !== "active") return null; // disconnected via Settings - skip until reactivated
+
+  const accounts = await listCoinbaseAccounts();
+  let transactionsSynced = 0;
+  for (const account of accounts) {
+    const link = await getOrCreateLink(connection.id, householdId, account.id, account);
+    const accountId = await upsertLocalAccount({
+      householdId,
+      userId: ownerUserId,
+      existingLocalAccountId: link.local_account_id,
+      linkId: link.id,
+      name: account.name,
+      type: "crypto",
+      currency: account.currency.code,
+      balance: Number(account.balance.amount),
+      institution: "Coinbase",
+      source: "coinbase",
+    });
+
+    const { transactions } = await listCoinbaseTransactions(account.id);
+    const normalized = transactions.map(mapCoinbaseTransaction);
+    transactionsSynced += await upsertTransactions(accountId, householdId, ownerUserId, "coinbase", normalized);
+  }
+
+  return { connectionId: connection.id, accountsSynced: accounts.length, transactionsSynced };
+}
+
+export async function syncAllConnections(): Promise<SyncSummary> {
+  const results: SyncResult[] = [];
+  const errors: SyncError[] = [];
+
+  if (process.env.COINBASE_API_KEY_NAME && process.env.COINBASE_HOUSEHOLD_ID && process.env.COINBASE_OWNER_USER_ID) {
+    try {
+      const result = await syncCoinbase(process.env.COINBASE_HOUSEHOLD_ID, process.env.COINBASE_OWNER_USER_ID);
+      if (result) results.push(result);
+    } catch (err) {
+      errors.push({ connectionId: "coinbase", message: err instanceof Error ? err.message : "Coinbase sync failed" });
+    }
+  }
+
+  const { data: connections, error } = await supabaseAdmin
+    .from("external_connections")
+    .select("id, household_id, created_by, institution_name")
+    .eq("provider", "enablebanking")
+    .eq("status", "active");
+  if (error) throw new Error(error.message);
+
+  for (const connection of connections ?? []) {
+    try {
+      results.push(await syncEnableBankingConnection(connection));
+    } catch (err) {
+      errors.push({ connectionId: connection.id, message: err instanceof Error ? err.message : "Sync failed" });
+    }
+  }
+
+  return { results, errors };
+}
