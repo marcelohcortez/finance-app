@@ -4,12 +4,17 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 // investment" flow), so gain/loss % reflects today's price instead of staying frozen at the
 // purchase price forever. Two free, keyless public data sources - no API key to manage, no paid
 // tier:
-//   - crypto: CoinGecko's /simple/price endpoint
-//   - stock: Stooq's CSV quote endpoint
-// Both quote in USD. Each investment has its own currency (investments.currency), so a fetched USD
-// price is converted into that currency with Coinbase's public exchange-rates endpoint (the same
-// one the crypto-account sync already uses), and the same endpoint supplies the reference_rates
-// that let the dashboard total investments held in different currencies.
+//   - crypto: CoinGecko's /simple/price endpoint (quoted in USD)
+//   - stock: Yahoo Finance's chart endpoint (quoted in the stock's own currency, which it reports)
+// Yahoo's endpoint is unofficial/undocumented, so it could change without notice - a miss just
+// leaves the previous price in place. (Stooq was used first, but it now blocks scripted requests
+// behind a JavaScript check, so no stock price ever came back from it.)
+// Each investment has its own currency (investments.currency), so a fetched price is converted
+// into that currency with Coinbase's public exchange-rates endpoint (the same one the
+// crypto-account sync already uses), and the same endpoint supplies the reference_rates that let
+// the dashboard total investments held in different currencies.
+
+export type Quote = { price: number; currency: string };
 
 // Common tickers only, not exhaustive - CoinGecko's ids don't match tickers (bitcoin, not BTC), so
 // an unmapped symbol is skipped (not fetched) rather than guessed at or crashing the whole refresh.
@@ -30,7 +35,7 @@ const COINGECKO_IDS: Record<string, string> = {
   LINK: "chainlink",
 };
 
-export async function getCryptoPrice(symbol: string): Promise<number | null> {
+export async function getCryptoPrice(symbol: string): Promise<Quote | null> {
   const id = COINGECKO_IDS[symbol.toUpperCase()];
   if (!id) return null;
 
@@ -38,29 +43,27 @@ export async function getCryptoPrice(symbol: string): Promise<number | null> {
   if (!res.ok) return null;
   const data = (await res.json()) as Record<string, { usd?: number }>;
   const price = data[id]?.usd;
-  return typeof price === "number" ? price : null;
+  return typeof price === "number" ? { price, currency: "USD" } : null;
 }
 
-// Stooq needs a market suffix (.US, .UK, .ST, ...) - defaults to .US (the common case: ServiceNow
-// and most individually-tracked US tickers) when the symbol doesn't already have one. A stock on
-// another exchange needs its suffix entered as part of the symbol (e.g. "ERIC-B.ST") for this to
-// find the right one - there's no way to infer the exchange from a bare ticker alone.
-export async function getStockPrice(symbol: string): Promise<number | null> {
-  const stooqSymbol = symbol.includes(".") ? symbol : `${symbol}.US`;
-  const res = await fetch(`https://stooq.com/q/l/?s=${encodeURIComponent(stooqSymbol.toLowerCase())}&f=sd2t2ohlcv&h&e=csv`);
-  if (!res.ok) return null;
-
-  const text = await res.text();
-  const [, dataLine] = text.trim().split("\n");
-  if (!dataLine) return null;
-  // Columns per f=sd2t2ohlcv: Symbol,Date,Time,Open,High,Low,Close,Volume
-  const close = dataLine.split(",")[6];
-  if (!close || close === "N/D") return null;
-  const price = Number(close);
-  return Number.isNaN(price) ? null : price;
+// Plain tickers work for US listings (NOW, ANT); other exchanges need Yahoo's suffix as part of the
+// symbol (e.g. "ERIC-B.ST") - there's no way to infer the exchange from a bare ticker alone.
+export async function getStockPrice(symbol: string): Promise<Quote | null> {
+  try {
+    const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { chart?: { result?: { meta?: { regularMarketPrice?: number; currency?: string } }[] } };
+    const meta = data.chart?.result?.[0]?.meta;
+    if (typeof meta?.regularMarketPrice !== "number" || typeof meta.currency !== "string") return null;
+    return { price: meta.regularMarketPrice, currency: meta.currency };
+  } catch {
+    return null;
+  }
 }
 
-export async function getCurrentPrice(assetType: "crypto" | "stock", symbol: string): Promise<number | null> {
+export async function getCurrentPrice(assetType: "crypto" | "stock", symbol: string): Promise<Quote | null> {
   return assetType === "crypto" ? getCryptoPrice(symbol) : getStockPrice(symbol);
 }
 
@@ -127,15 +130,15 @@ export async function refreshInvestmentPrices(): Promise<{ updated: number; skip
   const skipped: string[] = [];
   for (const { assetType, symbol, rows: symbolRows } of Array.from(bySymbol.values())) {
     try {
-      const usdPrice = await getCurrentPrice(assetType, symbol);
-      if (usdPrice === null) {
+      const quote = await getCurrentPrice(assetType, symbol);
+      if (quote === null) {
         skipped.push(symbol);
         continue;
       }
       for (const currency of Array.from(new Set(symbolRows.map((row) => row.currency)))) {
-        // 1 USD is worth ratesFor("USD")[currency] of that currency.
-        const usdRates = currency === "USD" ? { USD: 1 } : await ratesFor("USD");
-        const factor = usdRates?.[currency];
+        // 1 unit of the quote's own currency is worth nativeRates[currency] of the investment's.
+        const nativeRates = await ratesFor(quote.currency);
+        const factor = nativeRates?.[currency];
         if (factor === undefined) {
           skipped.push(`${symbol} (${currency})`);
           continue;
@@ -143,7 +146,7 @@ export async function refreshInvestmentPrices(): Promise<{ updated: number; skip
         const ids = symbolRows.filter((row) => row.currency === currency).map((row) => row.id);
         const { error: updateError } = await supabaseAdmin
           .from("investments")
-          .update({ current_price: usdPrice * factor, last_price_update: new Date().toISOString() })
+          .update({ current_price: quote.price * factor, last_price_update: new Date().toISOString() })
           .in("id", ids);
         if (updateError) throw new Error(updateError.message);
         updated += ids.length;

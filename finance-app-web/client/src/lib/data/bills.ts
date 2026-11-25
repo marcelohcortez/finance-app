@@ -42,6 +42,14 @@ export async function createBill(input: NewBill): Promise<BillRow> {
   return data;
 }
 
+export type BillEdit = Partial<Pick<NewBill, "account_id" | "name" | "category" | "amount" | "frequency" | "due_date">>;
+
+export async function updateBill(id: string, changes: BillEdit): Promise<BillRow> {
+  const { data, error } = await supabase.from("bills").update(changes).eq("id", id).select().single();
+  if (error) throw error;
+  return data;
+}
+
 export async function setBillPaid(id: string, paid: boolean): Promise<void> {
   const { error } = await supabase
     .from("bills")
