@@ -4,7 +4,8 @@ This replaces the earlier Edge-Functions-based draft of this document, which
 described infrastructure that was never built. What follows matches what
 actually exists in the repo today: SQL migrations under
 `finance-app-web/supabase/migrations/` and a Supabase JS client wired into
-the web app's auth and (soon) data layer.
+the web app's auth and data layer (the dashboard reads real rows from
+Supabase, not mock data — see "Current state" at the end).
 
 ## 1. Create the Supabase project
 
@@ -16,26 +17,46 @@ the web app's auth and (soon) data layer.
 
 ## 2. Run the migrations
 
-In the Supabase dashboard, open **SQL Editor** and run each file in
-`finance-app-web/supabase/migrations/` **in order**:
+In the Supabase dashboard, open **SQL Editor** and run every file in
+`finance-app-web/supabase/migrations/` **in order** — they're numbered
+(currently `001` through `027`) specifically so this is unambiguous. If you
+have the Supabase CLI installed instead, you can run `supabase link` against
+the project and `supabase db push` from `finance-app-web/` to apply all of
+them at once. Don't hand-pick a subset: later migrations alter columns and
+policies the earlier ones create.
 
-1. `001_create_accounts.sql`
-2. `002_create_categories.sql`
-3. `003_create_transactions.sql`
-4. `004_create_bills.sql`
-5. `005_create_investments.sql`
-6. `006_create_strategy_profiles.sql`
-7. `007_create_financial_tips.sql`
-8. `008_seed_default_categories.sql`
+Roughly, in the order they were added:
 
-Each table has row-level security enabled, scoped to `auth.uid()`, so users
-can only ever see their own rows. The last migration adds a trigger that
-seeds a default set of categories (Housing, Groceries, Salary, etc.) for
-every new user automatically on signup.
+- **`001`–`008`** — the core finance tables (`accounts`, `categories`,
+  `transactions`, `bills`, `investments`, `strategy_profiles`,
+  `financial_tips`), each with row-level security, plus a trigger that
+  seeds a default set of categories (Housing, Groceries, Salary, etc.) for
+  every new user on signup.
+- **`009`–`012`** — tables backing the MCP/OAuth server (`oauth_clients`,
+  `oauth_codes`, `oauth_tokens`, rate-limit tracking). See `MCP_SETUP.md`.
+- **`013`** — a security-advisor fix (pins `search_path` on a
+  `SECURITY DEFINER` function).
+- **`014`–`017`** — multi-user support: `profiles`, then `households` /
+  `household_members` / `household_invites`, with every finance table's RLS
+  migrated from a plain `auth.uid()` match to `is_household_member(household_id)`
+  — so everyone in the same household shares one financial picture, not
+  just one person's own rows. `017` adds a function letting a signed-in user
+  look up another user's email, to invite them.
+- **`018`** — adds a `category` column to `bills`.
+- **`019`–`027`** — real bank/crypto account connections: `external_connections`
+  and `external_account_links` (`019`), the encrypted session-reference
+  column (`020`–`021`), a stable `external_id` for deduplicating synced
+  transactions (`022`–`023`), widened numeric precision so crypto balances
+  aren't truncated (`024`), reference exchange rates for converting crypto
+  quantities to a display currency (`025`), a crypto balance history table
+  (`026`), and a per-account `ignored` flag for permanently excluding one
+  linked account from syncing (`027`). See `ENABLE_BANKING_SETUP.md` for how
+  this connects to real banks.
 
-If you have the Supabase CLI installed instead, you can run `supabase link`
-against the project and `supabase db push` from `finance-app-web/` to apply
-all of them at once.
+Row-level security is scoped to household membership
+(`is_household_member(household_id)`, as of `015`+), not just `auth.uid()` —
+intentional, so a household can share one view of its finances, not a
+limitation to work around.
 
 ## 3. Enable email/password auth
 
@@ -50,9 +71,11 @@ In **Settings → API**, copy:
 
 - **Project URL**
 - **anon / public key**
-- **service_role key** — only needed if you're also setting up the MCP
-  server (see `MCP_SETUP.md`). Keep it out of anything that reaches the
-  browser; it bypasses row-level security entirely.
+- **service_role key** — needed if you're also setting up the MCP server
+  (see `MCP_SETUP.md`) or real bank/crypto account connections (see
+  `ENABLE_BANKING_SETUP.md`), since the sync cron job and the MCP server
+  both read/write across households server-side. Keep it out of anything
+  that reaches the browser; it bypasses row-level security entirely.
 
 ## 5. Configure the app
 
@@ -71,20 +94,24 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 `.env` is gitignored — it never gets committed. Then run `pnpm dev` and try
 creating an account on the `/login` page.
 
-## What's not built yet
+## Current state
 
-- Live crypto/stock price feeds (CoinGecko / Yahoo Finance) — `investments`
-  rows have a `current_price` column, but nothing updates it automatically
-  yet.
-- The financial tips engine as a server-side job — the tip logic today
-  lives client-side in `Home.tsx`.
-- Revolut/Nordea/Coinbase integrations — still future-iteration items per
-  `docs/plan.md`.
-- `Home.tsx` itself still renders mock data from `client/src/lib/finance.ts`.
-  A typed data-access layer already exists at `client/src/lib/data/` for
-  accounts, categories, bills, transactions, and investments — wiring the
-  UI to it is the next step once this setup is done.
+What this section used to call "not built yet" has largely shipped since it
+was first written — real bank (Nordea, Revolut, Novo Banco, via Enable
+Banking/PSD2) and crypto (Coinbase) account syncing exists, `Home.tsx` reads
+real rows through the typed data-access layer at `client/src/lib/data/`
+(accounts, categories, bills, transactions, investments, connections,
+household) rather than mock data, and multi-user households are live. What's
+still genuinely not built:
 
-A remote MCP server (so Claude can read/write this data directly) is built
-but needs a live Supabase project plus a Vercel deployment to test — see
-`MCP_SETUP.md`.
+- **Live crypto/stock price feeds** for manually-tracked investments —
+  `investments` rows have a `current_price` column, but nothing updates it
+  automatically; it's only set when an investment is added or edited. (Bank
+  and crypto *account balances*, by contrast, do sync automatically — see
+  `ENABLE_BANKING_SETUP.md`.)
+- **The financial tips engine as a server-side job** — the tip logic still
+  lives client-side in `Home.tsx`, computed from whatever data is already
+  loaded, rather than running as its own backend process.
+
+A remote MCP server (so an AI assistant like Claude can read/write this data
+directly) is built and working — see `MCP_SETUP.md`.

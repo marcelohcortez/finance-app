@@ -23,7 +23,7 @@ on this machine — it hasn't been pushed anywhere.
 Follow `SUPABASE_SETUP.md`:
 
 - Create the project at [supabase.com](https://supabase.com).
-- Run migrations `001` through `012` in order, in the SQL Editor (or via
+- Run every migration, in order, in the SQL Editor (or via
   `supabase db push` if you have the CLI linked).
 - Make sure email/password auth is enabled.
 - From **Settings → API**, copy:

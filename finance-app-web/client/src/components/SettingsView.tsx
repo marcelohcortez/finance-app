@@ -189,12 +189,15 @@ function SharingSection() {
 }
 
 // Only banks confirmed reachable via GET /api/connections/aspsps for this (production) app are
-// listed here. Klarna and Revolut both returned zero results under the old sandbox app (see
-// BANK_CONNECTIONS_RESEARCH.md §6a) but are reachable now that the production app is active -
+// listed here. Revolut returned zero results under the old sandbox app (see
+// BANK_CONNECTIONS_RESEARCH.md §6a) but is reachable now that the production app is active -
 // re-checked via the lookup endpoint each time, not assumed to still hold from an earlier check.
+// Klarna was deliberately removed (see BANK_CONNECTIONS_RESEARCH.md): PSD2 AIS only exposes a
+// generic account balance for it, no upcoming-payment schedule and no transactions - the one
+// thing it was connected for - so there's no reason to offer it here. See
+// ENABLE_BANKING_SETUP.md (repo root) for how to add a bank back.
 const BANK_OPTIONS = [
   { label: "Nordea (Sweden)", aspspName: "Nordea", aspspCountry: "SE" },
-  { label: "Klarna (Sweden)", aspspName: "Klarna", aspspCountry: "SE" },
   { label: "Revolut (Sweden)", aspspName: "Revolut", aspspCountry: "SE" },
   // Enable Banking's actual aspsp name is "novobanco" (one word, lowercase) - confirmed via
   // GET /api/connections/aspsps?country=PT, not the "Novo Banco" spelling everywhere else
@@ -215,6 +218,9 @@ function ConnectedAccountsSection() {
   const [selectedBank, setSelectedBank] = useState(0);
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [syncCount, setSyncCount] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState("");
 
   const load = () => {
     listConnections()
@@ -222,7 +228,39 @@ function ConnectedAccountsSection() {
       .catch(() => setError("Could not load connected accounts."));
   };
 
+  const loadSyncCount = () => {
+    if (!session) return;
+    fetch("/api/connections/sync", { headers: { Authorization: `Bearer ${session.access_token}` } })
+      .then((res) => res.json())
+      .then((data) => setSyncCount(typeof data.count === "number" ? data.count : null))
+      .catch(() => {});
+  };
+
   useEffect(load, [session]);
+  useEffect(loadSyncCount, [session]);
+
+  async function syncNow() {
+    if (!session) return;
+    setSyncing(true);
+    setSyncError("");
+    try {
+      const res = await fetch("/api/connections/sync", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSyncError(data.error ?? "Sync failed.");
+        return;
+      }
+      if (typeof data.count === "number") setSyncCount(data.count);
+      load();
+    } catch {
+      setSyncError("Could not reach the server.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function connectBank() {
     if (!session) return;
@@ -264,7 +302,22 @@ function ConnectedAccountsSection() {
       <h2 className="oauth-title">Connected accounts</h2>
       <p className="oauth-copy">
         Banks and crypto accounts synced into your ledger automatically. Read-only - nothing here can move money.
+        Synced automatically 3 times a day; use the button below if you want fresher data sooner.
       </p>
+      <div className="settings-form">
+        <button type="button" className="button secondary compact" onClick={syncNow} disabled={syncing}>
+          {syncing ? "Syncing…" : "Sync now"}
+        </button>
+        <p className="connections-meta">
+          {syncCount !== null ? `Synced ${syncCount} time${syncCount === 1 ? "" : "s"} today` : " "}
+        </p>
+      </div>
+      {syncError && (
+        <p className="auth-error">
+          {syncError} Banks only allow a handful of unattended checks per day - if this keeps failing, it's likely
+          your bank's own rate limit, not a bug; wait a bit and try again.
+        </p>
+      )}
       {error && <p className="auth-error">{error}</p>}
       {!error && !connections && <p className="auth-notice">Loading…</p>}
       {connections && connections.length === 0 && <p className="auth-notice">No accounts connected yet.</p>}

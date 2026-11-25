@@ -5,6 +5,7 @@ import { closeSession, exchangeCode, listAspsps, signState, startAuthorization, 
 import { householdIdForUser } from "../_lib/mcp.js";
 import { decryptSecret, encryptSecret } from "../_lib/secretBox.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
+import { getTodaySyncCount, syncAllConnections } from "../_lib/syncAccounts.js";
 
 // A single dynamic-segment function for every /api/connections/* route. The Vercel Hobby plan
 // caps a deployment at 12 serverless functions - this project was already at 10, and the bank
@@ -128,6 +129,41 @@ async function handleListAspsps(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+// The Settings page's "Sync now" button - unlike the cron (CRON_SECRET-gated, syncs every
+// household), this is a normal authenticated request scoped to the caller's own household only.
+// GET just reports today's count (so the button can show it without triggering a sync); POST
+// triggers one and returns the updated count alongside the result.
+async function handleGetSyncCount(req: VercelRequest, res: VercelResponse) {
+  const userId = await getCurrentUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const householdId = await householdIdForUser(userId);
+  if (!householdId) return res.status(400).json({ error: "No household found for this user" });
+
+  try {
+    const count = await getTodaySyncCount(householdId);
+    return res.status(200).json({ count });
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : "Could not load the sync count" });
+  }
+}
+
+async function handleManualSync(req: VercelRequest, res: VercelResponse) {
+  const userId = await getCurrentUserId(req);
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+  const householdId = await householdIdForUser(userId);
+  if (!householdId) return res.status(400).json({ error: "No household found for this user" });
+
+  try {
+    const summary = await syncAllConnections({ householdId, triggeredBy: "manual" });
+    const count = await getTodaySyncCount(householdId);
+    return res.status(200).json({ ...summary, count });
+  } catch (err) {
+    return res.status(502).json({ error: err instanceof Error ? err.message : "Sync failed" });
+  }
+}
+
 // Provider-agnostic: works the same for enablebanking and (once built) coinbase connections.
 async function handleDisconnect(req: VercelRequest, res: VercelResponse, connectionId: string) {
   const userId = await getCurrentUserId(req);
@@ -175,6 +211,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === "aspsps") {
     if (req.method === "GET") return handleListAspsps(req, res);
     res.setHeader("Allow", "GET");
+    return res.status(405).end();
+  }
+
+  if (action === "sync") {
+    if (req.method === "GET") return handleGetSyncCount(req, res);
+    if (req.method === "POST") return handleManualSync(req, res);
+    res.setHeader("Allow", "GET, POST");
     return res.status(405).end();
   }
 
