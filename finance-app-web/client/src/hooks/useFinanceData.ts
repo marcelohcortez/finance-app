@@ -47,7 +47,9 @@ export function useFinanceData(): FinanceData {
         getMyHouseholdId(),
         listAccounts(),
         listBills(),
-        listTransactions(100),
+        // All transactions, not just the latest page: the Overview and Transactions view need every
+        // month that has bank data, not only the most recent 100 rows.
+        listTransactions(5000),
         listInvestments(),
         listCategories(),
       ]);

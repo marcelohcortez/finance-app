@@ -119,3 +119,20 @@ export function spendingByCategory(
     .sort((a, b) => b[1] - a[1])
     .map(([label, value], index) => ({ label, value, color: CATEGORY_PALETTE[index % CATEGORY_PALETTE.length] }));
 }
+
+// Income for one calendar month: money in (credit) that has been tagged with an income category.
+// Untagged credits, such as transfers between the user's own accounts, don't count as income.
+export function taggedIncomeForMonth(
+  transactions: TransactionRow[],
+  categories: CategoryRow[],
+  month: { year: number; month: number },
+): number {
+  const incomeCategoryIds = new Set(categories.filter((category) => category.type === "income").map((category) => category.id));
+  let total = 0;
+  for (const transaction of transactions) {
+    if (transaction.direction !== "credit" || !transaction.category_id || !incomeCategoryIds.has(transaction.category_id)) continue;
+    const d = new Date(transaction.date);
+    if (d.getFullYear() === month.year && d.getMonth() + 1 === month.month) total += transaction.amount;
+  }
+  return total;
+}

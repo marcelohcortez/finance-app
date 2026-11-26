@@ -50,6 +50,7 @@ function Router() {
       <Route path={"/"} component={ProtectedHome} />
       <Route path={"/accounts"} component={ProtectedHome} />
       <Route path={"/bills"} component={ProtectedHome} />
+      <Route path={"/transactions"} component={ProtectedHome} />
       <Route path={"/investments"} component={ProtectedHome} />
       <Route path={"/tips"} component={ProtectedHome} />
       <Route path={"/settings"} component={ProtectedHome} />

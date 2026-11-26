@@ -24,7 +24,7 @@ import {
   investmentsTotalCost,
   investmentsTotalValue,
   liquidAccountsTotal,
-  monthlyCashflow,
+  taggedIncomeForMonth,
 } from "@/lib/dashboardCalculations";
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, listBills, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
@@ -72,6 +72,7 @@ import {
   TrendingUp,
   WalletCards,
   X,
+  ArrowLeftRight,
 } from "lucide-react";
 
 const assetUrls = {
@@ -85,6 +86,7 @@ const navItems: { label: string; icon: LucideIcon; section: string }[] = [
   { label: "Overview", icon: LayoutDashboard, section: "overview" },
   { label: "Accounts", icon: WalletCards, section: "accounts" },
   { label: "Bills", icon: CalendarDays, section: "bills" },
+  { label: "Transactions", icon: ArrowLeftRight, section: "transactions" },
   { label: "Investments", icon: TrendingUp, section: "investments" },
 ];
 
@@ -524,9 +526,7 @@ function Overview({
     return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
   }, [monthBills]);
   // Spending is the paid bills due in each month, so every past month has a figure and the mix is
-  // by bill category. Income still comes from synced transactions, which only exist from mid-2026.
-  const referenceDate = new Date(month.year, month.month - 1, 1);
-  const incomeByMonth = useMemo(() => monthlyCashflow(transactions, 6, referenceDate), [transactions, month.year, month.month]);
+  // by bill category. Income is the bank credits tagged with an income category.
   const paidTotalsByMonth = useMemo(() => {
     const totals = new Map<string, number>();
     for (const bill of bills) {
@@ -536,11 +536,15 @@ function Overview({
     }
     return totals;
   }, [bills]);
-  const cashflow = incomeByMonth.map((point, index) => ({
-    month: point.month,
-    income: point.income,
-    spending: paidTotalsByMonth.get(yearMonthToIso(addMonths(month, index - (incomeByMonth.length - 1))).slice(0, 7)) ?? 0,
-  }));
+  // Six months ending at the selected month. Income is the credits tagged with an income category.
+  const cashflow = Array.from({ length: 6 }, (_, index) => {
+    const monthAt = addMonths(month, index - 5);
+    return {
+      month: new Date(monthAt.year, monthAt.month - 1, 1).toLocaleDateString("en-GB", { month: "short" }),
+      income: taggedIncomeForMonth(transactions, categories, monthAt),
+      spending: paidTotalsByMonth.get(yearMonthToIso(monthAt).slice(0, 7)) ?? 0,
+    };
+  });
   const paidMonthBills = monthBills.filter((bill) => bill.paid);
   const spending = useMemo(() => {
     const totals = new Map<string, number>();
@@ -655,6 +659,116 @@ function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced
       ) : (
         <div className="account-detail-list">{visibleAccounts.map((account) => <div className="account-detail" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><SectionEyebrow>{ACCOUNT_TYPE_LABELS[account.type].toUpperCase()}{account.institution ? ` · ${account.institution}` : ""}</SectionEyebrow><h3>{account.name}</h3><p>{account.type === "crypto" ? account.currency : currency} balance</p></div><AccountValue account={account} /></div>)}</div>
       )}
+    </div>
+  );
+}
+
+// Every bank transaction, grouped by month, with a tag on each row. A credit only counts as income
+// once it has an income tag; the tag dropdown offers only the categories that fit the direction.
+function TransactionsView({
+  transactions,
+  accounts,
+  categories,
+  onTag,
+}: {
+  transactions: TransactionRow[];
+  accounts: AccountRow[];
+  categories: CategoryRow[];
+  onTag: (transaction: TransactionRow, categoryId: string | null) => Promise<void>;
+}) {
+  const { formatCurrency } = useCurrencyFormatter();
+  const [accountFilter, setAccountFilter] = useState("all");
+  const [directionFilter, setDirectionFilter] = useState<"all" | "credit" | "debit">("all");
+  const [tagFilter, setTagFilter] = useState<"all" | "untagged" | "tagged">("all");
+  const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
+  const accountOptions = bankAccountOptions(accounts);
+
+  // Coinbase fills are investment activity, so they stay out of this list.
+  const ownTransactions = transactions.filter((transaction) => transaction.source !== "coinbase");
+  const rows = ownTransactions
+    .filter((transaction) => accountFilter === "all" || transaction.account_id === accountFilter)
+    .filter((transaction) => directionFilter === "all" || transaction.direction === directionFilter)
+    .filter((transaction) => tagFilter === "all" || (tagFilter === "untagged" ? !transaction.category_id : Boolean(transaction.category_id)))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+  const incomeCategoryIds = new Set(categories.filter((category) => category.type === "income").map((category) => category.id));
+  const untaggedCredits = ownTransactions.filter((transaction) => transaction.direction === "credit" && !transaction.category_id && (accountFilter === "all" || transaction.account_id === accountFilter));
+  const incomeInView = rows.filter((transaction) => transaction.direction === "credit" && transaction.category_id && incomeCategoryIds.has(transaction.category_id)).reduce((sum, transaction) => sum + transaction.amount, 0);
+
+  const groups = new Map<string, { label: string; rows: TransactionRow[] }>();
+  for (const transaction of rows) {
+    const d = new Date(transaction.date);
+    const key = `${d.getFullYear()}-${d.getMonth()}`;
+    const group = groups.get(key) ?? { label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), rows: [] };
+    group.rows.push(transaction);
+    groups.set(key, group);
+  }
+
+  return (
+    <div className="section-view">
+      <div className="view-heading">
+        <div>
+          <SectionEyebrow>TRANSACTIONS · BANK ACTIVITY</SectionEyebrow>
+          <h1>Where the money moves.</h1>
+          <p>Tag each credit as income so it counts toward that month. Untagged credits, like transfers between your own accounts, don’t.</p>
+        </div>
+      </div>
+      <div className="bill-controls">
+        <div className="bill-period-nav">
+          <select className="select-button" aria-label="Filter by account" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)}>
+            <option value="all">All accounts</option>
+            {accountOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+          <select className="select-button" aria-label="Filter by direction" value={directionFilter} onChange={(event) => setDirectionFilter(event.target.value as "all" | "credit" | "debit")}>
+            <option value="all">Money in and out</option>
+            <option value="credit">Money in</option>
+            <option value="debit">Money out</option>
+          </select>
+          <select className="select-button" aria-label="Filter by tag" value={tagFilter} onChange={(event) => setTagFilter(event.target.value as "all" | "untagged" | "tagged")}>
+            <option value="all">All tags</option>
+            <option value="untagged">Untagged</option>
+            <option value="tagged">Tagged</option>
+          </select>
+        </div>
+      </div>
+      <div className="view-summary bills-summary">
+        <div><span>Income in this list</span><strong>{formatCurrency(incomeInView, 0)}</strong></div>
+        <div><span>Credits not tagged as income</span><strong>{untaggedCredits.length}</strong></div>
+        <div><span>Transactions shown</span><strong>{rows.length}</strong></div>
+      </div>
+      {rows.length === 0 && <p className="auth-notice">No transactions match these filters.</p>}
+      {Array.from(groups.entries()).map(([key, group]) => (
+        <section key={key} className="panel bills-panel standalone">
+          <div className="panel-heading"><div><SectionEyebrow>{group.label.toUpperCase()}</SectionEyebrow></div></div>
+          <div className="bill-list">
+            {group.rows.map((transaction) => {
+              const credit = transaction.direction === "credit";
+              const date = new Date(transaction.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+              const accountName = (transaction.account_id && accountsById.get(transaction.account_id)?.name) || "No account";
+              return (
+                <div key={transaction.id} className="bill-row">
+                  <div className="bill-main">
+                    <div className="bill-name">{transaction.description || "No description"}</div>
+                    <div className="bill-meta">{date} <span>·</span> {accountName}</div>
+                  </div>
+                  <strong className={`bill-amount ${credit ? "positive-text" : ""}`}>{credit ? "+" : "−"}{formatCurrency(transaction.amount, 2)}</strong>
+                  <select
+                    className="select-button"
+                    aria-label={`Tag for ${transaction.description || "transaction"} on ${date}`}
+                    value={transaction.category_id ?? ""}
+                    onChange={(event) => onTag(transaction, event.target.value || null)}
+                  >
+                    <option value="">{credit ? "Not income" : "Not tagged"}</option>
+                    {categories.filter((category) => category.type === (credit ? "income" : "expense")).map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -1067,6 +1181,15 @@ export default function Home() {
     }
   };
 
+  const tagTransaction = async (transaction: TransactionRow, categoryId: string | null) => {
+    try {
+      const updated = await updateTransaction(transaction.id, { category_id: categoryId });
+      setTransactions((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Couldn't update that transaction");
+    }
+  };
+
   const markAllTipsRead = () => {
     setUnreadTips(0);
     notify("All tips marked as read");
@@ -1146,7 +1269,6 @@ export default function Home() {
     }
   };
 
-  const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
 
   return (
     <div className="app-shell">
@@ -1175,6 +1297,7 @@ export default function Home() {
             <>
               {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onEditBill={setEditingBill} onEditTransaction={setEditingTransaction} onSelectSection={selectSection} onNotice={notify} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
+              {activeSection === "transactions" && <TransactionsView transactions={transactions} accounts={accounts} categories={categories} onTag={tagTransaction} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onEditBill={setEditingBill} />}
               {activeSection === "investments" && <InvestmentsView accounts={accounts} investments={investments} onNotice={notify} onOpenInvestmentModal={() => setInvestmentModalOpen(true)} onEditInvestment={setEditingInvestment} onSynced={refetch} />}
               {activeSection === "tips" && <TipsView investments={investments} unreadCount={unreadTips} onMarkAllRead={markAllTipsRead} onSelectSection={selectSection} />}
