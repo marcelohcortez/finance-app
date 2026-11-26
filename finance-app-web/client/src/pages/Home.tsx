@@ -25,7 +25,6 @@ import {
   investmentsTotalValue,
   liquidAccountsTotal,
   monthlyCashflow,
-  spendingByCategory,
 } from "@/lib/dashboardCalculations";
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, listBills, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
@@ -456,6 +455,8 @@ function InvestmentModal({
   );
 }
 
+const SPENDING_MIX_COLORS = ["#123B36", "#4F7F92", "#E98267", "#C7F36B", "#D9CFBF", "#8FB3A6", "#F2B880"];
+
 // Month selector for the Overview: any month from the first month with a bill to six months ahead,
 // empty or not. Steps back and forward one month at a time, or jumps from the list.
 function OverviewMonthPicker({ value, min, max, onChange }: { value: YearMonth; min: YearMonth; max: YearMonth; onChange: (month: YearMonth) => void }) {
@@ -522,10 +523,32 @@ function Overview({
     for (const bill of monthBills) totals.set(bill.category, (totals.get(bill.category) ?? 0) + bill.amount);
     return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
   }, [monthBills]);
-  // Cash flow is the six months ending at the selected month; spending mix is that month only.
+  // Spending is the paid bills due in each month, so every past month has a figure and the mix is
+  // by bill category. Income still comes from synced transactions, which only exist from mid-2026.
   const referenceDate = new Date(month.year, month.month - 1, 1);
-  const cashflow = useMemo(() => monthlyCashflow(transactions, 6, referenceDate), [transactions, month.year, month.month]);
-  const spending = useMemo(() => spendingByCategory(transactions, categories, referenceDate), [transactions, categories, month.year, month.month]);
+  const incomeByMonth = useMemo(() => monthlyCashflow(transactions, 6, referenceDate), [transactions, month.year, month.month]);
+  const paidTotalsByMonth = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const bill of bills) {
+      if (!bill.paid) continue;
+      const key = bill.due_date.slice(0, 7);
+      totals.set(key, (totals.get(key) ?? 0) + bill.amount);
+    }
+    return totals;
+  }, [bills]);
+  const cashflow = incomeByMonth.map((point, index) => ({
+    month: point.month,
+    income: point.income,
+    spending: paidTotalsByMonth.get(yearMonthToIso(addMonths(month, index - (incomeByMonth.length - 1))).slice(0, 7)) ?? 0,
+  }));
+  const paidMonthBills = monthBills.filter((bill) => bill.paid);
+  const spending = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const bill of paidMonthBills) totals.set(bill.category, (totals.get(bill.category) ?? 0) + bill.amount);
+    return Array.from(totals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, value], index) => ({ label, value, color: SPENDING_MIX_COLORS[index % SPENDING_MIX_COLORS.length] }));
+  }, [paidMonthBills]);
   // Crypto lives in the Investments tab now, alongside manually-tracked positions - it's all "an
   // investment" from Marcelo's point of view, not "money on hand".
   const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto"), [accounts]);
