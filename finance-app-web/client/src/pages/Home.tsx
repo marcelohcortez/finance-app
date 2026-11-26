@@ -456,6 +456,26 @@ function InvestmentModal({
   );
 }
 
+// Month selector for the Overview: any month from the first month with a bill to six months ahead,
+// empty or not. Steps back and forward one month at a time, or jumps from the list.
+function OverviewMonthPicker({ value, min, max, onChange }: { value: YearMonth; min: YearMonth; max: YearMonth; onChange: (month: YearMonth) => void }) {
+  const months: YearMonth[] = [];
+  for (let cursor = min; compareYearMonth(cursor, max) <= 0; cursor = addMonths(cursor, 1)) months.push(cursor);
+  const previous = addMonths(value, -1);
+  const next = addMonths(value, 1);
+  return (
+    <div className="bill-period-nav overview-month-picker">
+      <button type="button" className="button secondary compact" disabled={compareYearMonth(previous, min) < 0} onClick={() => onChange(previous)}>← {BILL_STEP_LABELS.month.previous}</button>
+      <select className="select-button" aria-label="Choose month" value={yearMonthToIso(value)} onChange={(event) => onChange(yearMonthOf(event.target.value))}>
+        {months.map((month) => (
+          <option key={yearMonthToIso(month)} value={yearMonthToIso(month)}>{formatPeriodLabel("month", month)}</option>
+        ))}
+      </select>
+      <button type="button" className="button secondary compact" disabled={compareYearMonth(next, max) > 0} onClick={() => onChange(next)}>{BILL_STEP_LABELS.month.next} →</button>
+    </div>
+  );
+}
+
 function Overview({
   accounts,
   bills,
@@ -486,7 +506,23 @@ function Overview({
   const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
   const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
   const spending = useMemo(() => spendingByCategory(transactions, categories), [transactions, categories]);
-  const unpaidBills = bills.filter((bill) => !bill.paid);
+  // The bills part of the Overview follows the selected month; cash flow and spending mix do not.
+  const nowMonth = currentYearMonth();
+  const [selectedMonth, setSelectedMonth] = useState<YearMonth>(nowMonth);
+  const firstWithBills = bills.reduce<string | null>((first, bill) => (first === null || bill.due_date < first ? bill.due_date : first), null);
+  const minMonth = firstWithBills ? yearMonthOf(firstWithBills) : nowMonth;
+  const maxMonth = addMonths(nowMonth, 6);
+  const month = compareYearMonth(selectedMonth, minMonth) < 0 ? minMonth : compareYearMonth(selectedMonth, maxMonth) > 0 ? maxMonth : selectedMonth;
+  const isCurrentMonth = compareYearMonth(month, nowMonth) === 0;
+  const monthLabel = formatPeriodLabel("month", month);
+  const monthBills = billsInPeriod(bills, "month", month);
+  const unpaidMonthBills = monthBills.filter((bill) => !bill.paid);
+  const unpaidMonthTotal = unpaidMonthBills.reduce((sum, bill) => sum + bill.amount, 0);
+  const categoryTotals = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const bill of monthBills) totals.set(bill.category, (totals.get(bill.category) ?? 0) + bill.amount);
+    return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+  }, [monthBills]);
   // Crypto lives in the Investments tab now, alongside manually-tracked positions - it's all "an
   // investment" from Marcelo's point of view, not "money on hand".
   const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto"), [accounts]);
@@ -502,6 +538,7 @@ function Overview({
 
   return (
     <>
+      <OverviewMonthPicker value={month} min={minMonth} max={maxMonth} onChange={setSelectedMonth} />
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
@@ -517,7 +554,7 @@ function Overview({
       <section className="metric-strip" aria-label="Monthly summary">
         <div className="metric-card"><span className="metric-label">MONTHLY INCOME</span><strong>{formatCurrency(monthlyIncome, 0)}</strong></div>
         <div className="metric-card"><span className="metric-label">MONTHLY SPENDING</span><strong>{formatCurrency(monthlySpending, 0)}</strong></div>
-        <div className="metric-card accent-card"><span className="metric-label">LEFT TO PLAN</span><strong>{formatCurrency(monthlyIncome - monthlySpending - unpaidBills.reduce((sum, bill) => sum + bill.amount, 0), 0)}</strong><span className="metric-trend"><Gauge size={13} /> Open bills counted <small>against this month</small></span></div>
+        {isCurrentMonth && <div className="metric-card accent-card"><span className="metric-label">LEFT TO PLAN</span><strong>{formatCurrency(monthlyIncome - monthlySpending - unpaidMonthTotal, 0)}</strong><span className="metric-trend"><Gauge size={13} /> Open bills counted <small>against this month</small></span></div>}
       </section>
 
       <div className="content-grid top-grid">
@@ -525,7 +562,7 @@ function Overview({
         <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div></div><DonutChart data={spending} /></section>
       </div>
 
-      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>UP NEXT · {unpaidBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{bills.length === 0 ? <p className="auth-notice">No bills yet. Add one from the Bills tab.</p> : bills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}</div></section>
+      <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>{monthLabel.toUpperCase()} · {unpaidMonthBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{categoryTotals.length > 0 && <div className="allocation-chips">{categoryTotals.map(([category, total]) => <span key={category} className="allocation-chip">{category} <strong>{formatCurrency(total, 0)}</strong></span>)}</div>}{monthBills.length === 0 ? <p className="auth-notice">No bills due in {monthLabel}. Add one from the Bills tab.</p> : monthBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}</div></section>
 
       <div className="content-grid lower-grid">
         <section className="panel accounts-panel"><div className="panel-heading"><div><SectionEyebrow>YOUR ACCOUNTS</SectionEyebrow><h2>Money on hand</h2></div></div><div className="account-list">{visibleAccounts.length === 0 ? <p className="auth-notice">No accounts yet. Connect a bank account in Settings.</p> : visibleAccounts.map((account) => <div className="account-row" key={account.id}><AccountGlyph type={account.type} /><div className="account-main"><strong>{account.name}</strong><span>{account.institution}</span></div><AccountValue account={account} /></div>)}</div><div className="account-total"><span>Available across accounts</span><strong>{formatCurrency(liquid)}</strong></div></section>
