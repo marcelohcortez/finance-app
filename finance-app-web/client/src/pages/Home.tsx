@@ -611,7 +611,9 @@ function BillsView({ bills, onToggleBill, onOpenBillModal, onEditBill }: { bills
   const periodLabel = formatPeriodLabel(view, anchor);
   const periodBills = billsInPeriod(bills, view, anchor);
   const totalOpen = periodBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
-  const paidCount = periodBills.filter((bill) => bill.paid).length;
+  const paidBills = periodBills.filter((bill) => bill.paid);
+  const paidCount = paidBills.length;
+  const totalPaid = paidBills.reduce((sum, bill) => sum + bill.amount, 0);
   const visibleBills = periodBills.filter((bill) => filter === "all" || (filter === "paid" ? bill.paid : !bill.paid));
   const filterLabel = filter === "all" ? "All bills" : filter === "paid" ? "Paid" : "Unpaid";
 
@@ -659,6 +661,7 @@ function BillsView({ bills, onToggleBill, onOpenBillModal, onEditBill }: { bills
       <div className="view-summary bills-summary">
         <div><span>Open in {periodLabel}</span><strong>{formatCurrency(totalOpen, 0)}</strong></div>
         <div><span>Paid in {periodLabel}</span><strong>{paidCount} of {periodBills.length}</strong></div>
+        <div><span>Total paid in {periodLabel}</span><strong>{formatCurrency(totalPaid, 0)}</strong></div>
       </div>
       <section className="panel bills-panel standalone">
         <div className="panel-heading">
