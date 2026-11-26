@@ -29,6 +29,24 @@ import {
 } from "@/lib/dashboardCalculations";
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
 import { createBill, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
+import {
+  BILL_STEP_LABELS,
+  BILL_VIEWS,
+  addMonths,
+  billsInPeriod,
+  compareYearMonth,
+  currentYearMonth,
+  formatPeriodLabel,
+  formatShortDate,
+  periodOverlaps,
+  periodRange,
+  periodStarts,
+  stepPeriod,
+  yearMonthOf,
+  yearMonthToIso,
+  type BillView,
+  type YearMonth,
+} from "@/lib/billPeriods";
 import type { CategoryRow } from "@/lib/data/categories";
 import { createInvestment, updateInvestment, type InvestmentRow } from "@/lib/data/investments";
 import { createTransaction, updateTransaction, type TransactionRow } from "@/lib/data/transactions";
@@ -209,7 +227,7 @@ function InvestmentBadge({ symbol, type }: { symbol: string; type: string }) {
 function BillRowItem({ bill, onToggle, onEdit }: { bill: BillRow; onToggle: (id: string) => void; onEdit: (bill: BillRow) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const days = daysUntilDate(bill.due_date);
-  const due = bill.paid ? "Paid" : days < 0 ? `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue` : days === 0 ? "Due today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+  const due = bill.paid ? (bill.paid_date ? `Paid ${formatShortDate(bill.paid_date)}` : "Paid") : days < 0 ? `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue` : days === 0 ? "Due today" : days === 1 ? "Tomorrow" : `In ${days} days`;
   const colorClass = BILL_CATEGORY_COLORS[bill.category] ?? "blue";
   return (
     <div className={`bill-row ${bill.paid ? "is-paid" : ""}`}>
@@ -360,7 +378,7 @@ function BillModal({
             <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}>{BILL_CATEGORIES.map((option) => <option key={option}>{option}</option>)}</select></label>
           </div>
           <div className="form-grid">
-            <label>Frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as BillRow["frequency"])}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+            <label>Frequency<select value={frequency} onChange={(event) => setFrequency(event.target.value as BillRow["frequency"])}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="once">Once</option></select></label>
             <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           </div>
           <label>Bank account (optional)<select value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">Not assigned to a bank yet</option>{bankOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
@@ -580,10 +598,93 @@ function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced
 function BillsView({ bills, onToggleBill, onOpenBillModal, onEditBill }: { bills: BillRow[]; onToggleBill: (id: string) => void; onOpenBillModal: () => void; onEditBill: (bill: BillRow) => void }) {
   const { formatCurrency } = useCurrencyFormatter();
   const [filter, setFilter] = useState<"all" | "paid" | "unpaid">("all");
-  const totalOpen = bills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
-  const visibleBills = bills.filter((bill) => filter === "all" || (filter === "paid" ? bill.paid : !bill.paid));
+  const [view, setView] = useState<BillView>("month");
+  const [selected, setSelected] = useState<YearMonth>(currentYearMonth());
+
+  // Browsable months run from the first month with any bill to six months past the current one.
+  const today = currentYearMonth();
+  const firstWithBills = bills.reduce<string | null>((first, bill) => (first === null || bill.due_date < first ? bill.due_date : first), null);
+  const minMonth = firstWithBills ? yearMonthOf(firstWithBills) : today;
+  const maxMonth = addMonths(today, 6);
+  const anchor = compareYearMonth(selected, minMonth) < 0 ? minMonth : compareYearMonth(selected, maxMonth) > 0 ? maxMonth : selected;
+  const range = periodRange(view, anchor);
+  const periodLabel = formatPeriodLabel(view, anchor);
+  const periodBills = billsInPeriod(bills, view, anchor);
+  const totalOpen = periodBills.filter((bill) => !bill.paid).reduce((sum, bill) => sum + bill.amount, 0);
+  const paidCount = periodBills.filter((bill) => bill.paid).length;
+  const visibleBills = periodBills.filter((bill) => filter === "all" || (filter === "paid" ? bill.paid : !bill.paid));
   const filterLabel = filter === "all" ? "All bills" : filter === "paid" ? "Paid" : "Unpaid";
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>BILLS · {currentMonthLabel()} PLAN</SectionEyebrow><h1>Nothing slips through.</h1><p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p></div><button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button></div><div className="view-summary bills-summary"><div><span>Open commitments</span><strong>{formatCurrency(totalOpen, 0)}</strong></div><div><span>Paid this month</span><strong>{bills.filter((bill) => bill.paid).length} of {bills.length}</strong></div></div><section className="panel bills-panel standalone"><div className="panel-heading"><div><SectionEyebrow>{currentMonthLabel()}</SectionEyebrow><h2>Your recurring rhythm</h2></div><DropdownMenu><DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div><div className="bill-list">{visibleBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}{visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills.</p>}</div></section></div>;
+
+  const previousAnchor = stepPeriod(view, anchor, -1);
+  const nextAnchor = stepPeriod(view, anchor, 1);
+  const canPrevious = periodOverlaps(view, previousAnchor, minMonth, maxMonth);
+  const canNext = periodOverlaps(view, nextAnchor, minMonth, maxMonth);
+  const periodOptions = periodStarts(view, minMonth, maxMonth);
+
+  // Multi-month views list bills under a heading for each month that has bills.
+  const monthsInPeriod: YearMonth[] = [];
+  for (let cursor = range.start; compareYearMonth(cursor, range.end) <= 0; cursor = addMonths(cursor, 1)) monthsInPeriod.push(cursor);
+  const monthGroups = monthsInPeriod
+    .map((month) => ({ month, bills: visibleBills.filter((bill) => compareYearMonth(yearMonthOf(bill.due_date), month) === 0) }))
+    .filter((group) => group.bills.length > 0);
+  const renderBill = (bill: BillRow) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />;
+  return (
+    <div className="section-view">
+      <div className="view-heading">
+        <div>
+          <SectionEyebrow>BILLS · {periodLabel.toUpperCase()}</SectionEyebrow>
+          <h1>Nothing slips through.</h1>
+          <p>Upcoming commitments, clearly marked. Paid or pending, there’s a next step.</p>
+        </div>
+        <button className="button primary" onClick={onOpenBillModal}><Plus size={16} /> Add bill</button>
+      </div>
+      <div className="bill-controls">
+        <div className="bill-view-tabs" role="group" aria-label="Bills view">
+          {BILL_VIEWS.map((option) => (
+            <button key={option.view} type="button" className={option.view === view ? "active" : ""} aria-pressed={option.view === view} onClick={() => setView(option.view)}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <div className="bill-period-nav">
+          <button type="button" className="button secondary compact" disabled={!canPrevious} onClick={() => setSelected(previousAnchor)}>← {BILL_STEP_LABELS[view].previous}</button>
+          <select className="select-button" aria-label="Choose period" value={yearMonthToIso(range.start)} onChange={(event) => setSelected(yearMonthOf(event.target.value))}>
+            {periodOptions.map((start) => (
+              <option key={yearMonthToIso(start)} value={yearMonthToIso(start)}>{formatPeriodLabel(view, start)}</option>
+            ))}
+          </select>
+          <button type="button" className="button secondary compact" disabled={!canNext} onClick={() => setSelected(nextAnchor)}>{BILL_STEP_LABELS[view].next} →</button>
+        </div>
+      </div>
+      <div className="view-summary bills-summary">
+        <div><span>Open in {periodLabel}</span><strong>{formatCurrency(totalOpen, 0)}</strong></div>
+        <div><span>Paid in {periodLabel}</span><strong>{paidCount} of {periodBills.length}</strong></div>
+      </div>
+      <section className="panel bills-panel standalone">
+        <div className="panel-heading">
+          <div><SectionEyebrow>{periodLabel}</SectionEyebrow><h2>Your recurring rhythm</h2></div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><button className="select-button" type="button">{filterLabel} <ChevronDown size={14} /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setFilter("all")}>All bills</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setFilter("unpaid")}>Unpaid</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setFilter("paid")}>Paid</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <div className="bill-list">
+          {view === "month" && visibleBills.map(renderBill)}
+          {view !== "month" && monthGroups.map((group) => (
+            <div key={yearMonthToIso(group.month)} className="bill-month-group">
+              <h3 className="bill-month-heading">{formatPeriodLabel("month", group.month)}</h3>
+              {group.bills.map(renderBill)}
+            </div>
+          ))}
+          {visibleBills.length === 0 && <p className="auth-notice">No {filterLabel.toLowerCase()} bills in {periodLabel}.</p>}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function InvestmentsView({

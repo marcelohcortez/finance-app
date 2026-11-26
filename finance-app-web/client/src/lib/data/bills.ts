@@ -1,6 +1,11 @@
 import { supabase } from "@/lib/supabase";
+import { addMonths, currentYearMonth, yearMonthToIso } from "@/lib/billPeriods";
 
-export type BillFrequency = "weekly" | "monthly" | "yearly";
+export type BillFrequency = "once" | "weekly" | "monthly" | "quarterly" | "yearly";
+
+// Monthly bills are copied forward this many months past the current one, so the Bills view can
+// show up to six months ahead.
+const MONTHS_AHEAD = 6;
 
 export type BillRow = {
   id: string;
@@ -30,7 +35,12 @@ export type NewBill = {
   due_date: string;
 };
 
+// Adds the missing occurrences of monthly bills (see migration 032), then returns every bill.
 export async function listBills(): Promise<BillRow[]> {
+  const until = yearMonthToIso(addMonths(currentYearMonth(), MONTHS_AHEAD));
+  const { error: materializeError } = await supabase.rpc("materialize_monthly_bills", { p_until: until });
+  if (materializeError) throw materializeError;
+
   const { data, error } = await supabase.from("bills").select("*").order("due_date", { ascending: true });
   if (error) throw error;
   return data ?? [];

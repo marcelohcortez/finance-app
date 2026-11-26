@@ -290,6 +290,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .empty-hint p, .rolled-over p { margin: 5px 0 0; color: var(--ink-muted); font-size: 10px; line-height: 1.5; }
 .standalone { margin-top: 0; }
 .bills-summary strong { font-size: 20px; }
+.bill-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 13px 0; }
+.bill-view-tabs { display: flex; gap: 4px; }
+.bill-view-tabs button { padding: 7px 11px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--pine); font: 10px "IBM Plex Mono", monospace; }
+.bill-view-tabs button.active { background: var(--pine); color: var(--paper); border-color: var(--pine); }
+.bill-period-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bill-period-nav select { min-width: 150px; }
+.bill-month-group + .bill-month-group { margin-top: 14px; }
+.bill-month-heading { margin: 0 0 4px; font: 10px "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
 .positive-text { color: #6b8936 !important; }
 .negative-text { color: #c0553f !important; }
 .investment-detail { min-height: 93px; }

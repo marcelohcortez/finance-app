@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryBuilder } from "./testing/supabaseMock";
 
-const supabaseMock = vi.hoisted(() => ({ from: vi.fn() }));
+const supabaseMock = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ supabase: supabaseMock }));
 
 import { createBill, deleteBill, listBills, setBillPaid } from "./bills";
@@ -9,6 +9,8 @@ import { createBill, deleteBill, listBills, setBillPaid } from "./bills";
 describe("bills data layer", () => {
   beforeEach(() => {
     supabaseMock.from.mockReset();
+    supabaseMock.rpc.mockReset();
+    supabaseMock.rpc.mockResolvedValue({ data: 0, error: null });
     vi.useRealTimers();
   });
 
@@ -22,10 +24,28 @@ describe("bills data layer", () => {
     expect(supabaseMock.from).toHaveBeenCalledWith("bills");
   });
 
+  it("adds monthly occurrences up to six months ahead before listing", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-26T12:00:00Z"));
+    supabaseMock.from.mockReturnValue(createQueryBuilder({ data: [], error: null }));
+
+    await listBills();
+
+    expect(supabaseMock.rpc).toHaveBeenCalledWith("materialize_monthly_bills", { p_until: "2027-05-01" });
+    expect(supabaseMock.rpc.mock.invocationCallOrder[0]).toBeLessThan(supabaseMock.from.mock.invocationCallOrder[0]);
+  });
+
   it("throws when Supabase returns an error", async () => {
     supabaseMock.from.mockReturnValue(createQueryBuilder({ data: null, error: new Error("boom") }));
 
     await expect(listBills()).rejects.toThrow("boom");
+  });
+
+  it("throws when adding monthly occurrences fails", async () => {
+    supabaseMock.rpc.mockResolvedValue({ data: null, error: new Error("rpc failed") });
+
+    await expect(listBills()).rejects.toThrow("rpc failed");
+    expect(supabaseMock.from).not.toHaveBeenCalled();
   });
 
   it("creates a bill", async () => {
