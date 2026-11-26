@@ -28,7 +28,7 @@ import {
   spendingByCategory,
 } from "@/lib/dashboardCalculations";
 import { updateAccountBalance, type AccountRow, type AccountType } from "@/lib/data/accounts";
-import { createBill, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
+import { createBill, listBills, setBillPaid, updateBill, type BillRow } from "@/lib/data/bills";
 import {
   BILL_STEP_LABELS,
   BILL_VIEWS,
@@ -963,7 +963,7 @@ export default function Home() {
 
   const saveBillEdit = async (original: BillRow, input: BillFormInput) => {
     try {
-      const updated = await updateBill(original.id, {
+      await updateBill(original.id, {
         name: input.name,
         category: input.category,
         amount: input.amount,
@@ -971,7 +971,8 @@ export default function Home() {
         due_date: input.dueDate,
         account_id: input.accountId,
       });
-      setBills((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      // Reload so future occurrences of a bill newly tagged monthly, quarterly or yearly appear.
+      setBills(await listBills());
       setEditingBill(null);
       notify("Bill updated");
     } catch (err) {
@@ -982,7 +983,7 @@ export default function Home() {
   const addBill = async (input: BillFormInput) => {
     if (!user || !householdId) return;
     try {
-      const bill = await createBill({
+      await createBill({
         user_id: user.id,
         household_id: householdId,
         name: input.name,
@@ -992,7 +993,9 @@ export default function Home() {
         due_date: input.dueDate,
         account_id: input.accountId,
       });
-      setBills((current) => [...current, bill]);
+      // Reload rather than append: listBills also adds the future occurrences of a monthly,
+      // quarterly or yearly bill, which the new row alone does not have.
+      setBills(await listBills());
       setBillModalOpen(false);
       notify("Bill added");
     } catch (err) {
