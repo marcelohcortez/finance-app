@@ -303,8 +303,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .allocation-chip { padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px; font: 10px "IBM Plex Mono", monospace; color: var(--ink-muted); }
 .allocation-chip strong { margin-left: 4px; color: var(--pine); font-weight: 400; }
 .bill-month-heading { margin: 0 0 4px; font: 10px "IBM Plex Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
-.positive-text { color: #6b8936 !important; }
-.negative-text { color: #c0553f !important; }
+.positive-text { color: #2e7d32 !important; }
+.negative-text { color: #c62828 !important; }
 .investment-detail { min-height: 93px; }
 .investment-badge { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; gap: 4px; flex: 0 0 auto; border-radius: 12px; background: #f4e9d3; color: #a07327; font: 10px "IBM Plex Mono", monospace; }
 .investment-badge.stock { background: #deedef; color: #2e7c82; }
