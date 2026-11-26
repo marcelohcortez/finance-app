@@ -576,7 +576,7 @@ function Overview({
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} · {loadedAt ? `Data as of ${formatClock(loadedAt)}` : "Loading data"}</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
-        <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
+        <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className={`gain-pill ${totalGain >= 0 ? "positive-text" : "negative-text"}`}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
       </section>
 
       <section className="metric-strip" aria-label="Net worth breakdown">
@@ -756,7 +756,7 @@ function TransactionsView({
                     <div className="bill-name">{transaction.description || "No description"}</div>
                     <div className="bill-meta">{date} <span>·</span> {accountName}</div>
                   </div>
-                  <strong className={`bill-amount ${credit ? "positive-text" : ""}`}>{credit ? "+" : "−"}{formatCurrency(transaction.amount, 2)}</strong>
+                  <strong className={`bill-amount ${credit ? "positive-text" : "negative-text"}`}>{credit ? "+" : "−"}{formatCurrency(transaction.amount, 2)}</strong>
                   <select
                     className="select-button"
                     aria-label={`Tag for ${transaction.description || "transaction"} on ${date}`}
