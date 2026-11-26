@@ -504,9 +504,8 @@ function Overview({
   const { formatCurrency, currency } = useCurrencyFormatter();
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
   const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
-  const cashflow = useMemo(() => monthlyCashflow(transactions), [transactions]);
-  const spending = useMemo(() => spendingByCategory(transactions, categories), [transactions, categories]);
-  // The bills part of the Overview follows the selected month; cash flow and spending mix do not.
+  // The month selector drives the whole lower half of the Overview: cash flow, spending mix, the
+  // monthly summary and the bills.
   const nowMonth = currentYearMonth();
   const [selectedMonth, setSelectedMonth] = useState<YearMonth>(nowMonth);
   const firstWithBills = bills.reduce<string | null>((first, bill) => (first === null || bill.due_date < first ? bill.due_date : first), null);
@@ -523,6 +522,10 @@ function Overview({
     for (const bill of monthBills) totals.set(bill.category, (totals.get(bill.category) ?? 0) + bill.amount);
     return Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
   }, [monthBills]);
+  // Cash flow is the six months ending at the selected month; spending mix is that month only.
+  const referenceDate = new Date(month.year, month.month - 1, 1);
+  const cashflow = useMemo(() => monthlyCashflow(transactions, 6, referenceDate), [transactions, month.year, month.month]);
+  const spending = useMemo(() => spendingByCategory(transactions, categories, referenceDate), [transactions, categories, month.year, month.month]);
   // Crypto lives in the Investments tab now, alongside manually-tracked positions - it's all "an
   // investment" from Marcelo's point of view, not "money on hand".
   const visibleAccounts = useMemo(() => accounts.filter((account) => account.type !== "crypto"), [accounts]);
@@ -538,7 +541,6 @@ function Overview({
 
   return (
     <>
-      <OverviewMonthPicker value={month} min={minMonth} max={maxMonth} onChange={setSelectedMonth} />
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
@@ -551,16 +553,18 @@ function Overview({
         <div className="metric-card accent-card"><span className="metric-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="metric-trend">Usable + invested</span></div>
       </section>
 
+      <div className="content-grid top-grid">
+        <section className="panel cashflow-panel"><div className="panel-heading"><div><SectionEyebrow>CASH FLOW · 6 MONTHS TO {monthLabel.toUpperCase()}</SectionEyebrow><h2>Room to breathe</h2></div></div><CashflowChart data={cashflow} /><div className="chart-key"><span><i className="key-dot income" /> Income</span><span><i className="key-dot spending" /> Spending</span></div></section>
+        <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div></div><DonutChart data={spending} /></section>
+      </div>
+
+      <OverviewMonthPicker value={month} min={minMonth} max={maxMonth} onChange={setSelectedMonth} />
+
       <section className="metric-strip" aria-label="Monthly summary">
         <div className="metric-card"><span className="metric-label">MONTHLY INCOME</span><strong>{formatCurrency(monthlyIncome, 0)}</strong></div>
         <div className="metric-card"><span className="metric-label">MONTHLY SPENDING</span><strong>{formatCurrency(monthlySpending, 0)}</strong></div>
         {isCurrentMonth && <div className="metric-card accent-card"><span className="metric-label">LEFT TO PLAN</span><strong>{formatCurrency(monthlyIncome - monthlySpending - unpaidMonthTotal, 0)}</strong><span className="metric-trend"><Gauge size={13} /> Open bills counted <small>against this month</small></span></div>}
       </section>
-
-      <div className="content-grid top-grid">
-        <section className="panel cashflow-panel"><div className="panel-heading"><div><SectionEyebrow>CASH FLOW · LAST 6 MONTHS</SectionEyebrow><h2>Room to breathe</h2></div></div><CashflowChart data={cashflow} /><div className="chart-key"><span><i className="key-dot income" /> Income</span><span><i className="key-dot spending" /> Spending</span></div></section>
-        <section className="panel spending-panel"><div className="panel-heading"><div><SectionEyebrow>SPENDING MIX</SectionEyebrow><h2>Where it goes</h2></div></div><DonutChart data={spending} /></section>
-      </div>
 
       <section className="panel bills-panel"><div className="panel-heading"><div><SectionEyebrow>{monthLabel.toUpperCase()} · {unpaidMonthBills.length} OPEN</SectionEyebrow><h2>Bills to keep in sight</h2></div><button className="panel-link" onClick={() => onSelectSection("bills")}>Manage bills <ArrowUpRight size={14} /></button></div><div className="bill-list">{categoryTotals.length > 0 && <div className="allocation-chips">{categoryTotals.map(([category, total]) => <span key={category} className="allocation-chip">{category} <strong>{formatCurrency(total, 0)}</strong></span>)}</div>}{monthBills.length === 0 ? <p className="auth-notice">No bills due in {monthLabel}. Add one from the Bills tab.</p> : monthBills.map((bill) => <BillRowItem key={bill.id} bill={bill} onToggle={onToggleBill} onEdit={onEditBill} />)}</div></section>
 
@@ -1137,16 +1141,7 @@ export default function Home() {
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
       <main className="main-content">
-        <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="breadcrumb">Morrow <span>/</span> {pageTitle}</span></div><div className="topbar-actions"><DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="date-chip" type="button"><CalendarDays size={15} /><span>{cashflow[cashflow.length - 1]?.month}</span><ChevronDown size={14} /></button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {cashflow.map((item) => (
-                <DropdownMenuItem key={item.month}>{item.month}</DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
+        <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Menu size={20} /></button><span className="breadcrumb">Morrow <span>/</span> {pageTitle}</span></div><div className="topbar-actions"><button className="icon-button notification-button" aria-label="Notifications" onClick={() => selectSection("tips")}><Bell size={18} /><span /></button><button className="button primary compact" onClick={() => setModalOpen(true)}><Plus size={16} /> Add entry</button></div></header>
         <div className="page-content">
           {loading ? <DashboardLoading /> : error ? (
             <div className="auth-notice" style={{ padding: "2rem" }}>
