@@ -11,6 +11,9 @@ import { listTransactions, type TransactionRow } from "@/lib/data/transactions";
 export type FinanceData = {
   loading: boolean;
   error: string | null;
+  // When the data was last loaded from the server. The app does not sync live, so the UI shows this
+  // time rather than claiming the data is live.
+  loadedAt: Date | null;
   householdId: string | null;
   accounts: AccountRow[];
   bills: BillRow[];
@@ -30,6 +33,7 @@ export type FinanceData = {
 export function useFinanceData(): FinanceData {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
@@ -59,6 +63,7 @@ export function useFinanceData(): FinanceData {
       setTransactions(transactionRows);
       setInvestments(investmentRows);
       setCategories(categoryRows);
+      setLoadedAt(new Date());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load your data");
     } finally {
@@ -73,6 +78,7 @@ export function useFinanceData(): FinanceData {
   return {
     loading,
     error,
+    loadedAt,
     householdId,
     accounts,
     bills,

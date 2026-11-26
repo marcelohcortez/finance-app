@@ -1,6 +1,7 @@
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { FormEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useLocation } from "wouter";
@@ -68,7 +69,7 @@ import {
   Plus,
   Search,
   ShoppingBasket,
-  Sparkles,
+  Lightbulb,
   TrendingUp,
   WalletCards,
   X,
@@ -457,7 +458,9 @@ function InvestmentModal({
   );
 }
 
-const SPENDING_MIX_COLORS = ["#123B36", "#4F7F92", "#E98267", "#C7F36B", "#D9CFBF", "#8FB3A6", "#F2B880"];
+const formatClock = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const SPENDING_MIX_COLORS =["#123B36", "#4F7F92", "#E98267", "#C7F36B", "#D9CFBF", "#8FB3A6", "#F2B880"];
 
 // Month selector for the Overview: any month from the first month with a bill to six months ahead,
 // empty or not. Steps back and forward one month at a time, or jumps from the list.
@@ -491,6 +494,7 @@ function Overview({
   onEditTransaction,
   onSelectSection,
   onNotice,
+  loadedAt,
 }: {
   accounts: AccountRow[];
   bills: BillRow[];
@@ -503,6 +507,7 @@ function Overview({
   onEditTransaction: (transaction: TransactionRow) => void;
   onSelectSection: (section: string) => void;
   onNotice: (message: string) => void;
+  loadedAt: Date | null;
 }) {
   const { formatCurrency, currency } = useCurrencyFormatter();
   const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
@@ -569,7 +574,7 @@ function Overview({
   return (
     <>
       <section className="portfolio-hero">
-        <div className="hero-copy"><SectionEyebrow>{today} <span className="live-dot" /> Live snapshot</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
+        <div className="hero-copy"><SectionEyebrow>{today} · {loadedAt ? `Data as of ${formatClock(loadedAt)}` : "Loading data"}</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
         <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
         <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className="gain-pill">{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
       </section>
@@ -1000,15 +1005,26 @@ function TipsView({ investments, unreadCount, onMarkAllRead, onSelectSection }: 
   return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · {unreadCount > 0 ? `${unreadCount} UNREAD` : "ALL CAUGHT UP"}</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary" onClick={onMarkAllRead} disabled={unreadCount === 0}><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list">{btcInvestment && <article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is {btcGainPercentage >= 0 ? "up" : "down"} {Math.abs(btcGainPercentage).toFixed(1)}% since purchase.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{investments.length === 0 && <article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>GETTING STARTED</SectionEyebrow><h3>No tips yet.</h3><p>Add accounts, bills, and investments to start seeing personalized observations here.</p></div></article>}</div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
 }
 
+// Shows the shape of the dashboard while the data loads, so the page does not jump when it arrives.
 function DashboardLoading() {
-  return <div className="auth-notice" style={{ padding: "4rem", textAlign: "center" }}>Loading your dashboard…</div>;
+  return (
+    <div className="dashboard-loading" role="status" aria-label="Loading your dashboard">
+      <Skeleton className="h-10 w-2/5 mb-6" />
+      <div className="metric-strip">
+        <Skeleton className="h-24" />
+        <Skeleton className="h-24" />
+        <Skeleton className="h-24" />
+      </div>
+      <Skeleton className="h-64 mt-4" />
+    </div>
+  );
 }
 
 export default function Home() {
   const { user, session } = useAuth();
   const { currency } = useCurrencyFormatter();
   const financeData = useFinanceData();
-  const { accounts, bills, transactions, investments, categories, householdId, loading, error, refetch, setAccounts, setBills, setTransactions, setInvestments } = financeData;
+  const { accounts, bills, transactions, investments, categories, householdId, loading, loadedAt, error, refetch, setAccounts, setBills, setTransactions, setInvestments } = financeData;
 
   // The active tab lives in the URL (not just component state) so a refresh, bookmark, or back-
   // button stays on the same tab instead of always landing back on Overview.
@@ -1277,11 +1293,11 @@ export default function Home() {
         <nav className="main-nav" aria-label="Main navigation">
           <span className="nav-caption">YOUR MONEY</span>
           {navItems.map((item) => { const Icon = item.icon; return <button key={item.section} className={`nav-item ${activeSection === item.section ? "active" : ""}`} onClick={() => selectSection(item.section)}><Icon size={18} strokeWidth={activeSection === item.section ? 2.2 : 1.8} /><span>{item.label}</span>{item.section === "bills" && <span className="nav-count">{bills.filter((bill) => !bill.paid).length}</span>}</button>; })}
-          <button className={`nav-item ${activeSection === "tips" ? "active" : ""}`} onClick={() => selectSection("tips")}><Sparkles size={18} /><span>Financial tips</span>{unreadTips > 0 && <span className="nav-count lime-count">{unreadTips}</span>}</button>
+          <button className={`nav-item ${activeSection === "tips" ? "active" : ""}`} onClick={() => selectSection("tips")}><Lightbulb size={18} /><span>Financial tips</span>{unreadTips > 0 && <span className="nav-count lime-count">{unreadTips}</span>}</button>
           <span className="nav-caption second">TOOLS</span>
           <button className="nav-item" onClick={() => notify("Search is coming in a future release")}><Search size={18} /><span>Search ledger</span><kbd>⌘ K</kbd></button>
         </nav>
-        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Cloud synced</strong><span>{loading ? "Loading…" : "Synced just now"}</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu onSelectSection={selectSection} /></div>
+        <div className="sidebar-bottom"><div className="sync-status"><span className="sync-icon"><Database size={15} /></span><div><strong>Data loaded</strong><span>{loading ? "Loading…" : loadedAt ? formatClock(loadedAt) : "Not loaded"}</span></div><span className="sync-pulse" /></div><InvitesBell /><ProfileMenu onSelectSection={selectSection} /></div>
       </aside>
 
       {mobileNavOpen && <button className="mobile-scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation overlay" />}
@@ -1295,7 +1311,7 @@ export default function Home() {
             </div>
           ) : (
             <>
-              {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onEditBill={setEditingBill} onEditTransaction={setEditingTransaction} onSelectSection={selectSection} onNotice={notify} />}
+              {activeSection === "overview" && <Overview accounts={accounts} bills={bills} transactions={transactions} investments={investments} categories={categories} onOpenModal={() => setModalOpen(true)} onToggleBill={toggleBill} onEditBill={setEditingBill} onEditTransaction={setEditingTransaction} onSelectSection={selectSection} onNotice={notify} loadedAt={loadedAt} />}
               {activeSection === "accounts" && <AccountsView accounts={accounts} onSynced={refetch} />}
               {activeSection === "transactions" && <TransactionsView transactions={transactions} accounts={accounts} categories={categories} onTag={tagTransaction} />}
               {activeSection === "bills" && <BillsView bills={bills} onToggleBill={toggleBill} onOpenBillModal={() => setBillModalOpen(true)} onEditBill={setEditingBill} />}
