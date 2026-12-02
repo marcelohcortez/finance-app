@@ -187,31 +187,37 @@ around 5 to 10 minutes.
 
 ## 11. What has and has not been checked
 
-**Checked on this machine:**
-- The type check is clean, and all 182 tests pass (including new tests for the API address, CORS, version
-  rules and the fingerprint helper).
-- The web build works, contains the version, and (with the app setting) the API address.
-- The Capacitor sync works, with all three plugins found.
+**Checked:**
+- The type check is clean, and all 182 tests pass (including tests for the API address, CORS, version rules
+  and the fingerprint helper). The same checks run again in CI before every build.
+- **The APK builds in GitHub Actions.** The test build (Actions run 46852720337, 2026-12-02) took 3 minutes 10
+  seconds and produced `morrow-0.1.apk`, 6.1 MB.
+- **It is signed with the Morrow key.** `apksigner` reports the certificate `CN=Morrow, O=Marcelo Cortez, C=SE`
+  with SHA-256 `CF:1B:59:29:...:7D:9E`, the same as the key in `morrow-release-key.txt`.
+- **Inside the APK:** the web app, the live API address, version 0.1.0, the app id `se.marcelohcortez.morrow`, the
+  `INTERNET` and `USE_BIOMETRIC` permissions, and the launcher icons.
 - The release script's safety checks and `--dry-run` behave as intended.
-- The workflow file is valid YAML.
 
-**Not checked yet:**
-- **The APK has never been built.** There is no Android SDK or Java 21 here. The first real check is the test
-  build in GitHub Actions (section 5).
-- **Nothing has run on a phone:** the fingerprint prompt, hash routing, safe-area spacing and the API calls
-  from the app all need a try on a real device.
-- Signing has not been exercised, because no key exists yet.
+**Not checked yet, because it needs a phone:**
+- The fingerprint prompt, hash routing, safe-area spacing, the back button, and API calls from the app.
+- `pnpm release 0.1` itself, meaning the tag-triggered run that creates the GitHub Release. Only the manual test
+  build has run, and it does not create a Release.
+
+**Fixed along the way:** the first test build failed because `versionCode (expr).toInteger()` in
+`android/app/build.gradle` was read as a call to `versionCode(...)` followed by `.toInteger()` on its empty result.
+It now uses plain variables.
 
 ## 12. Steps to the first release
 
-1. Confirm the app id (decision 4).
-2. Create the signing key and the six secrets (section 7).
-3. Commit and push. This also redeploys the web version. The changes are CORS and the API address setting, plus
-   About, Fingerprint and Connect-a-bank changes in Settings. The web behaves as before.
-4. Run the test build from the Actions tab and install the artifact on a phone.
-5. Try: sign in with password, turn on and use the fingerprint, move between tabs, the back button, the
-   Transactions page, and a sync.
-6. Fix what the phone shows, then `pnpm release 0.1`.
+1. ~~Confirm the app id.~~ Done: `se.marcelohcortez.morrow`.
+2. ~~Create the signing key and the six secrets.~~ Done (section 7). **Back up the key files.**
+3. ~~Commit and push.~~ Done: commits `21012bd` and `13be356` on `master`. The web version was redeployed and behaves as before.
+4. ~~Run the test build.~~ Done (section 11).
+5. **Install the test APK on a phone and try it.** Download `morrow-0.1-apk` from the run's Artifacts at
+   https://github.com/marcelohcortez/finance-app/actions/runs/46852720337 (signed in to GitHub; it is a zip
+   with the APK inside). Try: sign in with the password, turn on and use the fingerprint, move between tabs, the
+   back button, the Transactions page, and a sync.
+6. Fix what the phone shows, then `pnpm release 0.1`, which tags `v0.1` and publishes the Release.
 
 ## 13. Things noticed along the way
 
