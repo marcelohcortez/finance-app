@@ -498,3 +498,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+/* Shown at the top of the Android app when a newer version has been released. */
+.update-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--pine); color: var(--paper); font-size: 13px; }
+.update-banner span { flex: 1; }
+.update-banner-link { padding: 6px 12px; border-radius: 8px; background: var(--accent); color: var(--pine); font-weight: 600; text-decoration: none; }
+.update-banner-later { padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; opacity: .75; cursor: pointer; }

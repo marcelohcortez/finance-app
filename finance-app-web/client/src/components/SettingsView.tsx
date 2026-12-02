@@ -1,5 +1,6 @@
 import { apiUrl, isNativeApp } from "@/lib/native";
 import { APP_VERSION } from "@/lib/appVersion";
+import { checkForUpdate, type AppUpdate } from "@/lib/appUpdate";
 import { biometricsAvailable, clearSavedLogin, hasSavedLogin } from "@/lib/biometricLogin";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -139,11 +140,33 @@ function FingerprintSection() {
   );
 }
 
+type UpdateStatus = "idle" | "checking" | "current" | "failed" | AppUpdate;
+
 function AboutSection() {
+  const [status, setStatus] = useState<UpdateStatus>("idle");
+  const check = () => {
+    setStatus("checking");
+    checkForUpdate().then((found) => setStatus(found ?? "current"), () => setStatus("failed"));
+  };
   return (
     <section className="panel settings-panel">
       <h2 className="oauth-title">About</h2>
       <p className="oauth-copy">Morrow version {APP_VERSION} · {isNativeApp() ? "Android app" : "Web"}</p>
+      {isNativeApp() && (
+        <>
+          <button className="button secondary" type="button" onClick={check} disabled={status === "checking"}>
+            {status === "checking" ? "Checking…" : "Check for updates"}
+          </button>
+          {status === "current" && <p className="oauth-copy">You have the latest version.</p>}
+          {status === "failed" && <p className="auth-error">Could not check for updates. Try again when you are online.</p>}
+          {typeof status === "object" && (
+            <p className="oauth-copy">
+              Version {status.version} is available.{" "}
+              <a href={status.apkUrl} target="_blank" rel="noopener noreferrer">Download it</a>, then open the file to install.
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

@@ -5,6 +5,7 @@ import { Redirect, Route, Router as WouterRouter, Switch } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { isNativeApp } from "@/lib/native";
 import ErrorBoundary from "./components/ErrorBoundary";
+import UpdateBanner from "./components/UpdateBanner";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ProfileProvider } from "./contexts/ProfileContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -79,6 +80,7 @@ function App() {
           <ProfileProvider>
             <TooltipProvider>
               <Toaster />
+              <UpdateBanner />
               {/* Inside the phone app the pages are local files with no server to answer a path like
                   /bills, so it routes with a hash (#/bills). The web version keeps normal paths. */}
               <WouterRouter hook={isNativeApp() ? useHashLocation : undefined}>

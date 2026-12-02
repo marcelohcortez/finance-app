@@ -8,13 +8,13 @@ what is done, and what still needs doing. The web version keeps working as befor
 - Install Morrow on a phone as an Android app (an `.apk`), while the web version stays in use.
 - Keep improving both from the same code.
 - Download each version of the APK from GitHub, with numbered versions: 0.1, 0.2, 0.3 and so on.
-- Keep the repository private for now.
+- Keep the repository private for now. (Changed on 2026-12-02: the repository is now public, see decision 1.)
 
 ## 2. Decisions agreed
 
 | # | Decision | Notes |
 |---|---|---|
-| 1 | Repository stays **private** | Already private (`marcelohcortez/finance-app`). |
+| 1 | Repository is **public** (was private until 2026-12-02) | Made public after a security audit found no secrets or personal data in the files or the git history (see section 15). Public means the APK download link and the in-app update check work without a GitHub login, and Actions minutes are free. |
 | 2 | Default branch is **`master`** | Switched on 2026-12-02. It used to be `feature/mcp-oauth-server`. |
 | 3 | Use **Capacitor** | It wraps the built web app in a native Android shell. Chosen over a Trusted Web Activity because the APK then contains the UI of its own version, so "APK 0.2" means "UI 0.2". |
 | 4 | App id **`se.marcelohcortez.morrow`**, name **Morrow** | Confirmed 2026-12-02. It is only the app's identifier on the phone, written like a reversed web address by convention. It is not a real address and no domain is needed. **It cannot change after the first release** without becoming a different app. |
@@ -148,10 +148,11 @@ To re-create a secret after changing a value: `gh secret set NAME`.
   already connected sync in the app as usual. Supporting it in the app needs a deep link so the bank can return
   to the app (planned for 0.3 or later).
 - **The MCP and OAuth consent pages** are for the web (they are for claude.ai). They are not part of the app flow.
-- **No automatic updates.** A sideloaded APK does not update itself. Download the new APK and install it over
-  the old one. It works because the signing key is the same and the version code is higher. An in-app "new
-  version available" notice is possible later, but a private repository needs a token to check, so it is
-  parked.
+- **Updates are announced, not installed silently.** From the next release (0.2) the app checks GitHub for a
+  newer Release each time it opens and shows a banner with a Download link (see section 16). Android always asks
+  the user to confirm an install, so a silent update is not possible for an app outside the Play Store. The
+  new APK installs over the old one because the signing key is the same and the version code is higher.
+  Version 0.1 itself has no check, so 0.1 has to be updated by hand once.
 - **Older APKs call today's API.** If the API changes in a way an old app cannot handle, the old app breaks. Keep
   API changes backward compatible, or add a minimum-supported-version check later.
 - **Icon and splash are placeholders** (section 9).
@@ -175,15 +176,14 @@ To re-create a secret after changing a value: `gh secret set NAME`.
 
 ## 10. Installing on the phone
 
-Because the repository is private, downloading a Release needs a GitHub login.
+The repository is public, so no GitHub login is needed.
 
-1. On the phone, open GitHub in the browser (signed in) or use the GitHub app, go to the repository's
-   **Releases**, and download `morrow-<version>.apk`.
-2. Open the file. Android asks to allow **installing unknown apps** for that browser or app. Allow it.
-3. Install. To update later, install a newer APK over it.
+1. On the phone, open https://github.com/marcelohcortez/finance-app/releases in the browser and download
+   `morrow-<version>.apk`.
+2. Open the file. Android asks to allow **installing unknown apps** for that browser. Allow it.
+3. Install. To update later, install a newer APK over it (or tap Download in the app's update banner).
 
-Private repository limits: GitHub Actions has about 2,000 free minutes a month on the free plan. A build takes
-around 5 to 10 minutes.
+GitHub Actions is free for public repositories, so build minutes are not a concern.
 
 ## 11. What has and has not been checked
 
@@ -238,3 +238,48 @@ It now uses plain variables.
 | CORS | `finance-app-web/api/_lib/cors.ts` |
 | Fingerprint | `finance-app-web/client/src/lib/biometricLogin.ts` |
 | Icon and splash sources | `finance-app-web/assets/` |
+
+## 15. Security audit before going public (2026-12-02)
+
+**Checked:** every tracked file and the whole git history (all branches) for keys, tokens, passwords, private
+keys, connection strings, `.env` files, keystores, spreadsheets or exports, bank or personal numbers, and
+hard-coded project addresses. Also the API routes, the CI workflow, the Supabase security advisors and the
+production dependencies.
+
+**Found nothing sensitive.** No `.env`, key, keystore or password was ever committed (the only matches were
+placeholders in `.env.example` and docs, and two lockfile hashes). No real transactions, balances or account
+numbers are in the repository. The Supabase anon key is not in the repo; it is public by design anyway, and
+what protects the data is row-level security. What is visible: your name and GitHub username (already on the
+Privacy page), the app id and your Vercel address.
+
+**Fixed:** `materialize_monthly_bills` could be executed by signed-out callers (it did nothing for them) and had
+no limit on how far ahead it generated bills. Migration `035_harden_materialize_monthly_bills.sql` removes the
+anon access and caps it at 5 years. Applied to the database and committed.
+
+**Turned on:** GitHub secret scanning and push protection.
+
+**Still open (none is an emergency):**
+- **Supabase leaked-password protection is off.** Turn it on in the Supabase dashboard (Authentication, Password
+  security). It is a dashboard setting, so it cannot be changed from the repository.
+- **Dependency advisories** (about 20 high or critical, mostly in `express`, `axios`, `lodash`, `zod`). `express` and
+  `axios` are only used by the old `server/` template, which Vercel does not deploy. Updating them is routine
+  maintenance, not a leak.
+- **Keep secrets out of commits from now on.** The history is public, so anything committed is public for good.
+  The key files stay git-ignored, and push protection will block known secret formats.
+
+## 16. Update notice in the app
+
+The app asks GitHub's public API for the latest Release
+(`api.github.com/repos/marcelohcortez/finance-app/releases/latest`). No token and no server of ours are needed.
+
+- Android app only. It runs once when the app opens, and again from **Settings, About, Check for updates**.
+- If the latest Release is newer than the app's version and has an `.apk` attached, a banner appears: "Morrow
+  0.2 is available" with **Download** and **Later**. Download opens the APK in the phone's browser; the user
+  opens the file to install. **Later** hides that version until a newer one is released.
+- Quiet when offline, when no Release exists, for drafts and pre-releases, and for dev builds.
+- The download link is only accepted if it points into this repository's releases, so a tampered response cannot
+  send anyone to another site. Android also refuses an update not signed with the Morrow key.
+- Code: `client/src/lib/appUpdate.ts` (+ test), `client/src/components/UpdateBanner.tsx`, the About section in
+  `SettingsView.tsx`.
+- **Not checked on a phone yet.** It can only be seen once a Release newer than the installed app exists, so the
+  first real test is installing 0.1 and then publishing 0.2.
