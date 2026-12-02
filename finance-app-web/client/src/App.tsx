@@ -1,7 +1,9 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Redirect, Route, Switch } from "wouter";
+import { Redirect, Route, Router as WouterRouter, Switch } from "wouter";
+import { useHashLocation } from "wouter/use-hash-location";
+import { isNativeApp } from "@/lib/native";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ProfileProvider } from "./contexts/ProfileContext";
@@ -77,7 +79,11 @@ function App() {
           <ProfileProvider>
             <TooltipProvider>
               <Toaster />
-              <Router />
+              {/* Inside the phone app the pages are local files with no server to answer a path like
+                  /bills, so it routes with a hash (#/bills). The web version keeps normal paths. */}
+              <WouterRouter hook={isNativeApp() ? useHashLocation : undefined}>
+                <Router />
+              </WouterRouter>
             </TooltipProvider>
           </ProfileProvider>
         </AuthProvider>

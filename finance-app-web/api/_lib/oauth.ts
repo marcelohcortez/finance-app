@@ -21,7 +21,7 @@ export function str(value: unknown): string {
 
 // ---------- URLs ----------
 
-/** The public origin claude.ai and the browser use, e.g. https://morrow-finance.vercel.app. */
+/** The public origin claude.ai and the browser use, e.g. https://finance-app-web-alpha.vercel.app. */
 export function publicBaseUrl(req: VercelRequest): string {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/+$/, "");
   const forwardedProto = req.headers["x-forwarded-proto"];

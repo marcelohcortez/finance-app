@@ -1,3 +1,4 @@
+import { apiUrl } from "@/lib/native";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,7 +37,7 @@ export default function OAuthAuthorize() {
     if (!isAdmin) return;
 
     const query = new URLSearchParams({ client_id: params.client_id ?? "", redirect_uri: params.redirect_uri ?? "" });
-    fetch(`/api/oauth/client?${query}`)
+    fetch(apiUrl(`/api/oauth/client?${query}`))
       .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
       .then(({ ok, data }) => {
         if (!ok) {
@@ -53,7 +54,7 @@ export default function OAuthAuthorize() {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/oauth/approve", {
+      const res = await fetch(apiUrl("/api/oauth/approve"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ ...params, decision }),

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Morrow</string>
+    <string name="title_activity_main">Morrow</string>
+    <string name="package_name">se.marcelohcortez.morrow</string>
+    <string name="custom_url_scheme">se.marcelohcortez.morrow</string>
+</resources>

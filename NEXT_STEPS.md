@@ -52,7 +52,7 @@ is already set up (build command, output directory, `.well-known` rewrites).
   directory, with `finance-app-web` as the root if deploying from the
   monorepo root.
 - Deploy it and note the resulting HTTPS URL (e.g.
-  `https://morrow-finance.vercel.app`).
+  `https://finance-app-web-alpha.vercel.app`).
 
 ## 4. Set Vercel environment variables
 

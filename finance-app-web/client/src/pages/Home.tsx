@@ -1,5 +1,6 @@
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
+import { apiUrl } from "@/lib/native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { FormEvent } from "react";
@@ -621,7 +622,7 @@ function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced
 
   const loadSyncCount = () => {
     if (!session) return;
-    fetch("/api/connections/sync", { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(apiUrl("/api/connections/sync"), { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then((res) => res.json())
       .then((data) => setSyncCount(typeof data.count === "number" ? data.count : null))
       .catch(() => {});
@@ -633,7 +634,7 @@ function AccountsView({ accounts, onSynced }: { accounts: AccountRow[]; onSynced
     setSyncing(true);
     setSyncError("");
     try {
-      const res = await fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      const res = await fetch(apiUrl("/api/connections/sync"), { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setSyncError(data.error ?? "Sync failed.");
@@ -910,8 +911,8 @@ function InvestmentsView({
     setSyncing(true);
     try {
       const [pricesRes, accountsRes] = await Promise.all([
-        fetch("/api/connections/prices", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
-        fetch("/api/connections/sync", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+        fetch(apiUrl("/api/connections/prices"), { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
+        fetch(apiUrl("/api/connections/sync"), { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } }),
       ]);
       if (!pricesRes.ok && !accountsRes.ok) {
         onNotice("Sync failed. Try again in a moment.");
@@ -1082,7 +1083,7 @@ export default function Home() {
   const refreshPricesNow = async () => {
     if (!session) return;
     try {
-      await fetch("/api/connections/prices", { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      await fetch(apiUrl("/api/connections/prices"), { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
       await refetch();
     } catch {
       // See comment above.

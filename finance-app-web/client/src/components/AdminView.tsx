@@ -1,3 +1,4 @@
+import { apiUrl } from "@/lib/native";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import SectionEyebrow from "@/components/SectionEyebrow";
@@ -22,7 +23,7 @@ export default function AdminView() {
 
   const load = () => {
     if (!session) return;
-    fetch("/api/admin/users", { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(apiUrl("/api/admin/users"), { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
       .then(({ ok, data }) => {
         if (!ok) {
@@ -43,7 +44,7 @@ export default function AdminView() {
     setNotice(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await fetch(apiUrl("/api/admin/users"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ email, password }),

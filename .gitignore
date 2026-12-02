@@ -24,3 +24,8 @@ Thumbs.db
 # Local planning docs that shouldn't ship in git history (findings before they're fixed)
 SECURITY_PLAN.md
 BANK_CONNECTIONS_RESEARCH.md
+
+# Android signing key and its password. Never commit these; back them up somewhere safe.
+*.keystore
+*.jks
+morrow-release-key.txt

@@ -1,3 +1,4 @@
+import { withCors } from "../_lib/cors.js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getCurrentAdmin } from "../_lib/auth.js";
 import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
@@ -7,7 +8,7 @@ import { supabaseAdmin } from "../_lib/supabaseAdmin.js";
 // accounts get created. It never accepts or sets app_metadata/role, so it can only ever create
 // ordinary users - the admin role is granted to exactly one account, out of band, and can't be
 // escalated to through this endpoint.
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST" && req.method !== "GET") {
     res.setHeader("Allow", "GET, POST");
     return res.status(405).end();
@@ -55,3 +56,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   return res.status(201).json({ id: data.user.id, email: data.user.email });
 }
+
+export default withCors(handler);

@@ -1,3 +1,6 @@
+import { apiUrl, isNativeApp } from "@/lib/native";
+import { APP_VERSION } from "@/lib/appVersion";
+import { biometricsAvailable, clearSavedLogin, hasSavedLogin } from "@/lib/biometricLogin";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import SectionEyebrow from "@/components/SectionEyebrow";
@@ -89,6 +92,58 @@ function PreferencesSection() {
         Changes how amounts are displayed across the app. This is a display preference, not a live
         currency conversion.
       </p>
+    </section>
+  );
+}
+
+// Phone app only. The fingerprint is checked by the phone itself, using the fingerprints already
+// registered on it; the app only decides whether to unlock the saved login after that check passes.
+function FingerprintSection() {
+  const [available, setAvailable] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    biometricsAvailable().then(setAvailable);
+    hasSavedLogin().then(setSaved);
+  }, []);
+
+  if (!isNativeApp()) return null;
+
+  return (
+    <section className="panel settings-panel">
+      <h2 className="oauth-title">Fingerprint sign-in</h2>
+      <p className="oauth-copy">
+        Sign in with a fingerprint already registered on this phone instead of typing your password. Your password still works.
+      </p>
+      {!available && <p className="auth-notice">No fingerprint is set up on this phone. Add one in the phone’s settings to use this.</p>}
+      {available && saved && (
+        <>
+          <p className="auth-notice">Fingerprint sign-in is on.</p>
+          <button
+            type="button"
+            className="button secondary compact"
+            onClick={async () => {
+              await clearSavedLogin();
+              setSaved(false);
+            }}
+          >
+            Turn off
+          </button>
+        </>
+      )}
+      {available && !saved && (
+        <p className="auth-notice">Off. To turn it on, sign out and tick “Use fingerprint to sign in next time” when you sign in.</p>
+      )}
+    </section>
+  );
+}
+
+function AboutSection() {
+  return (
+    <section className="panel settings-panel">
+      <h2 className="oauth-title">About</h2>
+      <p className="oauth-copy">Morrow version {APP_VERSION} · {isNativeApp() ? "Android app" : "Web"}</p>
     </section>
   );
 }
@@ -230,7 +285,7 @@ function ConnectedAccountsSection() {
 
   const loadSyncCount = () => {
     if (!session) return;
-    fetch("/api/connections/sync", { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(apiUrl("/api/connections/sync"), { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then((res) => res.json())
       .then((data) => setSyncCount(typeof data.count === "number" ? data.count : null))
       .catch(() => {});
@@ -244,7 +299,7 @@ function ConnectedAccountsSection() {
     setSyncing(true);
     setSyncError("");
     try {
-      const res = await fetch("/api/connections/sync", {
+      const res = await fetch(apiUrl("/api/connections/sync"), {
         method: "POST",
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
@@ -268,7 +323,7 @@ function ConnectedAccountsSection() {
     setError("");
     try {
       const bank = BANK_OPTIONS[selectedBank];
-      const res = await fetch("/api/connections/enablebanking", {
+      const res = await fetch(apiUrl("/api/connections/enablebanking"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ aspspName: bank.aspspName, aspspCountry: bank.aspspCountry, psuType: "personal" }),
@@ -290,7 +345,7 @@ function ConnectedAccountsSection() {
     if (!session) return;
     setDisconnecting(id);
     try {
-      await fetch(`/api/connections/${id}`, { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
+      await fetch(apiUrl(`/api/connections/${id}`), { method: "POST", headers: { Authorization: `Bearer ${session.access_token}` } });
       load();
     } finally {
       setDisconnecting(null);
@@ -356,21 +411,27 @@ function ConnectedAccountsSection() {
       )}
 
       <h3 className="connections-meta">Connect a bank</h3>
-      <div className="settings-form">
-        <label>
-          Institution
-          <select value={selectedBank} onChange={(event) => setSelectedBank(Number(event.target.value))}>
-            {BANK_OPTIONS.map((bank, index) => (
-              <option key={bank.aspspName} value={index}>
-                {bank.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="button primary compact" onClick={connectBank} disabled={connecting}>
-          {connecting ? "Connecting…" : "Connect bank"}
-        </button>
-      </div>
+      {isNativeApp() ? (
+        // The bank sends you back to the website when you finish, not to this app, so a new bank
+        // is connected from the web version for now. Accounts already connected sync here as usual.
+        <p className="auth-notice">Connect a new bank from the web version for now. Accounts that are already connected sync here as usual.</p>
+      ) : (
+        <div className="settings-form">
+          <label>
+            Institution
+            <select value={selectedBank} onChange={(event) => setSelectedBank(Number(event.target.value))}>
+              {BANK_OPTIONS.map((bank, index) => (
+                <option key={bank.aspspName} value={index}>
+                  {bank.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="button primary compact" onClick={connectBank} disabled={connecting}>
+            {connecting ? "Connecting…" : "Connect bank"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -383,7 +444,7 @@ function ConnectedAppsSection() {
 
   const load = () => {
     if (!session) return;
-    fetch("/api/oauth/connections", { headers: { Authorization: `Bearer ${session.access_token}` } })
+    fetch(apiUrl("/api/oauth/connections"), { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(async (res) => ({ ok: res.ok, data: await res.json().catch(() => ({})) }))
       .then(({ ok, data }) => {
         if (!ok) {
@@ -401,7 +462,7 @@ function ConnectedAppsSection() {
     if (!session) return;
     setRevoking(clientId);
     try {
-      await fetch(`/api/oauth/connections/${clientId}`, {
+      await fetch(apiUrl(`/api/oauth/connections/${clientId}`), {
         method: "DELETE",
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
@@ -458,9 +519,11 @@ export default function SettingsView() {
       <div className="settings-grid">
         <ProfileSection />
         <PreferencesSection />
+        <FingerprintSection />
         <SharingSection />
         <ConnectedAccountsSection />
         <ConnectedAppsSection />
+        <AboutSection />
       </div>
     </div>
   );

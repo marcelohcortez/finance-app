@@ -66,6 +66,8 @@
 
 * { box-sizing: border-box; }
 html { min-width: 320px; background: var(--parchment); }
+/* Keep content clear of a phone's status bar, notch and gesture bar. Zero on desktop browsers. */
+body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 body { margin: 0; min-width: 320px; background: var(--parchment); color: var(--pine); font-family: "Manrope", system-ui, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; }
 button { border: 0; }
@@ -373,6 +375,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .auth-card input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(79,127,146,.1); }
 .auth-card .button { width: 100%; margin-top: 4px; }
 .auth-card .button:disabled { opacity: .6; cursor: not-allowed; }
+.auth-card > .button { margin: 0 0 14px; }
+.auth-card .fingerprint-option { flex-direction: row; align-items: center; gap: 8px; }
+.auth-card .fingerprint-option input { width: auto; min-height: 0; }
 .auth-error { margin: 0; color: #b4473a; font-size: 12px; }
 .auth-notice { margin: 0; color: var(--blue); font-size: 12px; }
 

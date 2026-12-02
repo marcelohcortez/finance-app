@@ -1,3 +1,4 @@
+import { withCors } from "../_lib/cors.js";
 import { randomUUID } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getCurrentUserId } from "../_lib/auth.js";
@@ -216,7 +217,7 @@ async function handleDisconnect(req: VercelRequest, res: VercelResponse, connect
   return res.status(200).json({ ok: true });
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   const action = typeof req.query.action === "string" ? req.query.action : "";
 
   if (action === "enablebanking") {
@@ -250,3 +251,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Allow", "POST");
   return res.status(405).end();
 }
+
+export default withCors(handler);

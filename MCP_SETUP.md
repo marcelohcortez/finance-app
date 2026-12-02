@@ -54,7 +54,7 @@ PUBLIC_URL=               # overrides the auto-detected base URL, if needed behi
 Deploy `finance-app-web` to Vercel as usual (`vercel.json` is already set up
 with the build command, output directory, and the rewrites the OAuth
 discovery documents need). Note your deployment's URL, e.g.
-`https://morrow-finance.vercel.app`.
+`https://finance-app-web-alpha.vercel.app`.
 
 ## 3. Connect from claude.ai
 
