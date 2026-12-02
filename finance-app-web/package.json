@@ -9,7 +9,7 @@
     "preview": "vite preview --host",
     "check": "tsc --noEmit",
     "android:sync": "vite build && cap sync android",
-    "android:assets": "node scripts/android/generate-placeholder-assets.mjs && capacitor-assets generate --android",
+    "android:assets": "node scripts/android/build-brand-assets.mjs --icons && capacitor-assets generate --android && node scripts/android/build-brand-assets.mjs --splash",
     "release": "node scripts/release.mjs",
     "test": "vitest run",
     "format": "prettier --write ."

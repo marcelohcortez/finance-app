@@ -1,3 +1,4 @@
+import Brand from "@/components/Brand";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -83,9 +84,7 @@ export default function Login() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <div className="brand-lockup" aria-label="Morrow">
-          <span className="brand-wordmark">morrow</span>
-        </div>
+        <Brand />
         {fingerprintReady && (
           <button type="button" className="button secondary" onClick={signInWithFingerprint} disabled={submitting}>
             Sign in with fingerprint

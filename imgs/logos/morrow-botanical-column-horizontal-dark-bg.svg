@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="240" viewBox="0 0 800 240" fill="none">
+  <g transform="translate(48, 36) scale(1.4)">
+    
+        <g>
+          <!-- Ledger ground rule -->
+          <rect x="20" y="95" width="80" height="4.5" rx="2.25" fill="#F6F5EF" opacity="0.32" />
+          <!-- Pillar 1 (Left leaf bud) -->
+          <path
+            d="M23 56C23 48.268 29.268 42 37 42H41V88C41 89.657 39.657 91 38 91H26C24.343 91 23 89.657 23 88V56Z"
+            fill="#F6F5EF"
+          />
+          <!-- Pillar 2 (Center slate teal leaf blade) -->
+          <path
+            d="M51 37C51 28.716 57.716 22 66 22H69V88C69 89.657 67.657 91 66 91H54C52.343 91 51 89.657 51 88V37Z"
+            fill="#8CB4C2"
+          />
+          <!-- Pillar 3 (Tallest chartreuse botanical leaf crown) -->
+          <path
+            d="M79 27C79 18.163 86.163 11 95 11H97V88C97 89.657 95.657 91 94 91H82C80.343 91 79 89.657 79 88V27Z"
+            fill="#C5F065"
+          />
+          <!-- Leaf vein notch accent -->
+          <path
+            d="M84 44L93 33"
+            stroke="#113127"
+            stroke-width="3.2"
+            stroke-linecap="round"
+            opacity="0.65"
+          />
+        </g>
+      
+  </g>
+  <text
+    x="252"
+    y="152"
+    fill="#FCFBF8"
+    font-family="Fraunces, 'Playfair Display', Georgia, serif"
+    font-size="112"
+    font-weight="600"
+    letter-spacing="-3.5"
+  >morrow</text>
+</svg>

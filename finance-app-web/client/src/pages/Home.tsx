@@ -1,3 +1,4 @@
+import Brand from "@/components/Brand";
 /* Ledger Garden dashboard: editorial asymmetry, parchment surfaces, pine ink, and chartreuse action cues. */
 
 import { apiUrl } from "@/lib/native";
@@ -77,13 +78,6 @@ import {
   ArrowLeftRight,
 } from "lucide-react";
 
-const assetUrls = {
-  mark: "/manus-storage/morrow-mark_48927cb0.png",
-  orbit: "/manus-storage/ledger-orbit_46b60922.png",
-  tips: "/manus-storage/tip-collage_b24ed9bb.png",
-  stillLife: "/manus-storage/growth-still-life_09045748.png",
-};
-
 const navItems: { label: string; icon: LucideIcon; section: string }[] = [
   { label: "Overview", icon: LayoutDashboard, section: "overview" },
   { label: "Accounts", icon: WalletCards, section: "accounts" },
@@ -131,12 +125,7 @@ function AccountValue({ account }: { account: AccountRow }) {
 }
 
 function BrandMark() {
-  return (
-    <div className="brand-lockup" aria-label="Morrow home">
-      <img src={assetUrls.mark} alt="" className="brand-mark" />
-      <span className="brand-wordmark">morrow</span>
-    </div>
-  );
+  return <Brand onDark label="Morrow home" />;
 }
 
 function TrendLine() {
@@ -576,7 +565,6 @@ function Overview({
     <>
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} · {loadedAt ? `Data as of ${formatClock(loadedAt)}` : "Loading data"}</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
-        <div className="hero-art"><img src={assetUrls.orbit} alt="Abstract ledger lines and a growing leaf" /></div>
         <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className={`gain-pill ${totalGain >= 0 ? "positive-text" : "negative-text"}`}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
       </section>
 
@@ -606,7 +594,7 @@ function Overview({
         <section className="panel transactions-panel"><div className="panel-heading"><div><SectionEyebrow>RECENT ACTIVITY</SectionEyebrow><h2>Latest entries</h2></div></div><div className="transaction-list">{transactions.length === 0 ? <p className="auth-notice">No activity yet.</p> : transactions.slice(0, 4).map((transaction) => <TransactionRowItem key={transaction.id} transaction={transaction} accountName={(transaction.account_id && accountsById.get(transaction.account_id)?.name) || "No bank account yet"} onEdit={onEditTransaction} categoryName={(transaction.category_id && categoriesById.get(transaction.category_id)?.name) || "Uncategorized"} />)}</div></section>
       </div>
 
-      <section className="investment-callout"><div className="callout-copy"><SectionEyebrow>LONG-TERM VIEW · INVESTMENTS</SectionEyebrow><h2>Let the quiet compounding do some work.</h2><p>{investments.length === 0 ? "No investments tracked yet." : <>Your portfolio is {totalGain >= 0 ? "up" : "down"} <strong>{formatCurrency(Math.abs(totalGain), 0)}</strong> from purchase value.</>}</p><button className="text-button light" onClick={() => onSelectSection("investments")}>Open investment view <ArrowUpRight size={15} /></button></div><img src={assetUrls.stillLife} alt="Ledger, leaf, and plotted investment line" />{totalInvestmentCost > 0 && <div className="callout-number">{totalGain >= 0 ? "+" : "−"}{Math.abs(Math.round((totalGain / totalInvestmentCost) * 100))}<span>%</span><small>since purchase</small></div>}</section>
+      <section className="investment-callout"><div className="callout-copy"><SectionEyebrow>LONG-TERM VIEW · INVESTMENTS</SectionEyebrow><h2>Let the quiet compounding do some work.</h2><p>{investments.length === 0 ? "No investments tracked yet." : <>Your portfolio is {totalGain >= 0 ? "up" : "down"} <strong>{formatCurrency(Math.abs(totalGain), 0)}</strong> from purchase value.</>}</p><button className="text-button light" onClick={() => onSelectSection("investments")}>Open investment view <ArrowUpRight size={15} /></button></div>{totalInvestmentCost > 0 && <div className="callout-number">{totalGain >= 0 ? "+" : "−"}{Math.abs(Math.round((totalGain / totalInvestmentCost) * 100))}<span>%</span><small>since purchase</small></div>}</section>
     </>
   );
 }
@@ -1003,7 +991,7 @@ function TipsView({ investments, unreadCount, onMarkAllRead, onSelectSection }: 
   const btcInvestment = investments.find((investment) => investment.asset_symbol === "BTC");
   const btcGainPercentage = btcInvestment ? ((btcInvestment.current_price - btcInvestment.purchase_price) / btcInvestment.purchase_price) * 100 : 0;
 
-  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · {unreadCount > 0 ? `${unreadCount} UNREAD` : "ALL CAUGHT UP"}</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary" onClick={onMarkAllRead} disabled={unreadCount === 0}><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list">{btcInvestment && <article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is {btcGainPercentage >= 0 ? "up" : "down"} {Math.abs(btcGainPercentage).toFixed(1)}% since purchase.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{investments.length === 0 && <article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>GETTING STARTED</SectionEyebrow><h3>No tips yet.</h3><p>Add accounts, bills, and investments to start seeing personalized observations here.</p></div></article>}</div><aside className="tips-aside"><img src={assetUrls.tips} alt="Editorial collage of a home, calendar, and growing plant" /><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
+  return <div className="section-view"><div className="view-heading"><div><SectionEyebrow>FINANCIAL TIPS · {unreadCount > 0 ? `${unreadCount} UNREAD` : "ALL CAUGHT UP"}</SectionEyebrow><h1>Small signals, better decisions.</h1><p>Observations based on your current spending, upcoming bills, and investment rules.</p></div><button className="button secondary" onClick={onMarkAllRead} disabled={unreadCount === 0}><Bell size={16} /> Mark all read</button></div><div className="tips-layout"><div className="tips-list">{btcInvestment && <article className="tip-card"><div className="tip-icon lime"><TrendingUp size={17} /></div><div><SectionEyebrow>INVESTMENT · BTC STRATEGY</SectionEyebrow><h3>Your HODL rule is in range.</h3><p>Bitcoin is {btcGainPercentage >= 0 ? "up" : "down"} {Math.abs(btcGainPercentage).toFixed(1)}% since purchase.</p><button className="text-button" onClick={() => onSelectSection("investments")}>Review position <ArrowUpRight size={14} /></button></div></article>}{investments.length === 0 && <article className="tip-card"><div className="tip-icon blue"><Gauge size={17} /></div><div><SectionEyebrow>GETTING STARTED</SectionEyebrow><h3>No tips yet.</h3><p>Add accounts, bills, and investments to start seeing personalized observations here.</p></div></article>}</div><aside className="tips-aside"><SectionEyebrow>THE Morrow METHOD</SectionEyebrow><h2>Notice first.<br /><em>Decide second.</em></h2><p>Tips are here to give context, not commands. You stay in charge of the move.</p></aside></div></div>;
 }
 
 // Shows the shape of the dashboard while the data loads, so the page does not jump when it arrives.

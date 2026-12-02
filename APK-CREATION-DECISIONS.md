@@ -20,7 +20,7 @@ what is done, and what still needs doing. The web version keeps working as befor
 | 4 | App id **`se.marcelohcortez.morrow`**, name **Morrow** | Confirmed 2026-12-02. It is only the app's identifier on the phone, written like a reversed web address by convention. It is not a real address and no domain is needed. **It cannot change after the first release** without becoming a different app. |
 | 5 | The current version is **0.1.0** | `package.json` is the single place the version is set. |
 | 6 | **Fingerprint sign-in is added, password stays** | Phone app only, opt-in. See section 6. |
-| 7 | **Placeholder** icon and splash | The real artwork comes later. See section 9. |
+| 7 | Real icon, logo and splash (placeholders replaced on 2026-12-02) | Supplied by Marcelo in `imgs/`. See section 9. |
 | 8 | Bank linking is **web-only for now** | After the bank step the redirect returns to the website, not the app. See section 8. |
 | 9 | The release is built by **GitHub Actions** on a version tag | This machine has Java 17 and no Android SDK, and Capacitor 8 needs Java 21, so the APK is built in CI. |
 | 10 | The **signing key lives in the repo root**, git-ignored | `morrow-release.keystore` and `morrow-release-key.txt` (password and details). Created 2026-12-02. **You are backing it up later.** See section 7. |
@@ -155,24 +155,25 @@ To re-create a secret after changing a value: `gh secret set NAME`.
   Version 0.1 itself has no check, so 0.1 has to be updated by hand once.
 - **Older APKs call today's API.** If the API changes in a way an old app cannot handle, the old app breaks. Keep
   API changes backward compatible, or add a minimum-supported-version check later.
-- **Icon and splash are placeholders** (section 9).
 
-## 9. Icon and splash
+## 9. Icon, logo and splash
 
-- Placeholders (a lime "M" on the Morrow green) are in `finance-app-web/assets/`, and the Android sizes are
-  generated from them.
-- **To use real artwork**, put files with these names in `finance-app-web/assets/`, then run `pnpm android:assets`:
+The artwork lives in `imgs/` at the repository root (favicons, logos, splash). Everything else is generated from
+it by `finance-app-web/scripts/android/build-brand-assets.mjs`.
 
-  | File | Size | Notes |
-  |---|---|---|
-  | `icon-only.png` | 1024 × 1024 | Full icon |
-  | `icon-foreground.png` | 1024 × 1024 | Transparent background, logo inside the centre 66% |
-  | `icon-background.png` | 1024 × 1024 | Solid or textured background layer |
-  | `splash.png` | 2732 × 2732 | Launch screen, logo in the centre |
-  | `splash-dark.png` | 2732 × 2732 | Dark-mode launch screen |
+| Where it shows | Source | How |
+|---|---|---|
+| Website tab icon, home-screen icons | `imgs/favicons/` | `--web` copies the SVG and writes the PNG sizes to `client/public/` |
+| Logo in the app (sidebar, login, privacy, terms, connect-an-app) | `imgs/logos/morrow-botanical-column-mark-*-bg.svg` | Tight-cropped copies in `client/src/assets/`, shown by `components/Brand.tsx` next to the "morrow" wordmark |
+| Android launcher icon | The mark SVG on the brand green (#113127) | `--icons` writes `assets/icon-*.png`, then capacitor-assets makes the Android sizes. The adaptive icon scales the mark to fit inside a circular mask |
+| Android launch screen | `imgs/splash/...splash-android-1080x2400.png` | `--splash` fits it inside every `drawable*/splash.png` (portrait, landscape, light, dark) on the same green, so it never stretches |
+| Android 12 and newer splash | `imgs/splash/...android12-splash-icon-1080x1080.png` | Copied to `drawable/splash_icon.png`; `styles.xml` sets the background colour and icon |
 
-- The placeholder script only writes files that do not exist, so it never overwrites your artwork.
-  `--force` regenerates the placeholders.
+- **To change the look:** replace the files in `imgs/`, then in `finance-app-web` run `pnpm android:assets` (Android) and
+  `node scripts/android/build-brand-assets.mjs --web` (website).
+- The iOS splash (`...splash-ios-1290x2796.png`) and the horizontal and stacked logos are kept in `imgs/` but not used yet.
+- Removed the four `/manus-storage/...` images from the Overview page and the sidebar. Their files were never in the
+  repository, so they showed as broken images.
 
 ## 10. Installing on the phone
 
@@ -237,7 +238,7 @@ It now uses plain variables.
 | API address and native check | `finance-app-web/client/src/lib/native.ts` |
 | CORS | `finance-app-web/api/_lib/cors.ts` |
 | Fingerprint | `finance-app-web/client/src/lib/biometricLogin.ts` |
-| Icon and splash sources | `finance-app-web/assets/` |
+| Icon, logo and splash sources | `imgs/` (originals), `finance-app-web/assets/` (generated icon inputs) |
 
 ## 15. Security audit before going public (2026-12-02)
 

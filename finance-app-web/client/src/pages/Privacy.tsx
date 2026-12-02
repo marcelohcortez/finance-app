@@ -1,12 +1,11 @@
+import Brand from "@/components/Brand";
 import { Link } from "wouter";
 
 export default function Privacy() {
   return (
     <div className="legal-page">
       <div className="legal-card">
-        <div className="brand-lockup" aria-label="Morrow">
-          <span className="brand-wordmark">morrow</span>
-        </div>
+        <Brand />
         <h1>Privacy policy</h1>
         <p className="legal-updated">Last updated 2026-11-25</p>
 

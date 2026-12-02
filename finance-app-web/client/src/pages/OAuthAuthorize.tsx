@@ -1,3 +1,4 @@
+import Brand from "@/components/Brand";
 import { apiUrl } from "@/lib/native";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -75,9 +76,7 @@ export default function OAuthAuthorize() {
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <div className="brand-lockup" aria-label="Morrow">
-          <span className="brand-wordmark">morrow</span>
-        </div>
+        <Brand />
         <h1 className="oauth-title">Connect an app</h1>
         {error && <p className="auth-error">{error}</p>}
         {!loading && session && !isAdmin && (
