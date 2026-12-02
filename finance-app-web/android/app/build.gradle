@@ -9,8 +9,10 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Set by the release workflow from package.json (see scripts/android-version.mjs). The
         // defaults only apply to a local build that does not pass them.
-        versionCode (project.findProperty("appVersionCode") ?: "100").toInteger()
-        versionName project.findProperty("appVersionName") ?: "0.1.0"
+        def appVersionCode = (project.findProperty("appVersionCode") ?: "100") as Integer
+        def appVersionName = (project.findProperty("appVersionName") ?: "0.1.0") as String
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
