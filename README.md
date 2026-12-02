@@ -41,7 +41,6 @@ finance-app-web/
 │       ├── dashboardCalculations.ts   derived totals shown on the dashboard
 │       └── currency.ts, finance.ts, supabase.ts
 ├── api/                  Vercel serverless functions (see below)
-├── server/               local dev server entry point (Express, wraps the Vite build for `pnpm start`)
 ├── shared/                constants shared between client and server
 ├── supabase/migrations/   every schema change, as numbered, ordered SQL files
 └── vercel.json            build config, `.well-known` rewrites, the daily sync cron

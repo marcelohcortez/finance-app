@@ -261,9 +261,12 @@ anon access and caps it at 5 years. Applied to the database and committed.
 **Still open (none is an emergency):**
 - **Supabase leaked-password protection is off.** Turn it on in the Supabase dashboard (Authentication, Password
   security). It is a dashboard setting, so it cannot be changed from the repository.
-- **Dependency advisories** (about 20 high or critical, mostly in `express`, `axios`, `lodash`, `zod`). `express` and
-  `axios` are only used by the old `server/` template, which Vercel does not deploy. Updating them is routine
-  maintenance, not a leak.
+- **Dependency advisories, mostly fixed.** Removed the unused `express`, `axios`, `streamdown`, `nanoid`, `zod` and
+  the old `server/` template, forced a patched `lodash`, and updated the build tools. Production dependencies now
+  report **zero** known vulnerabilities (`pnpm audit --prod`). The full audit went from 134 to 47, all in build and
+  test tooling that never ships: the test runner behind `vitest` (fixing it needs a major upgrade to vitest 5),
+  `@vercel/node` (types only) and `@capacitor/cli` (needs a `tar` major version). Revisit when those tools
+  release fixes.
 - **Keep secrets out of commits from now on.** The history is public, so anything committed is public for good.
   The key files stay git-ignored, and push protection will block known secret formats.
 

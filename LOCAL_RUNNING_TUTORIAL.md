@@ -67,10 +67,10 @@ cd finance-app-web
 pnpm build
 ```
 
-#### Production Start
+#### Preview the production build
 ```bash
 cd finance-app-web
-pnpm start
+pnpm preview
 ```
 
 ## Testing
@@ -102,4 +102,4 @@ curl http://localhost:3000/
 2. **Missing dependencies**: run `pnpm install` again.
 3. **`pnpm` not found**: use `npx pnpm@10.4.1 <command>` instead of a global `pnpm` install.
 4. **Port conflicts**: Vite will pick the next free port automatically; check the terminal output for the actual URL.
-5. **Build errors**: clean and rebuild with `pnpm build && pnpm start`.
+5. **Build errors**: clean and rebuild with `pnpm build && pnpm preview`.
