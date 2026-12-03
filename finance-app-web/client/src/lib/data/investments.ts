@@ -20,6 +20,8 @@ export type InvestmentRow = {
   // Value of 1 unit of `currency` in each supported display currency, refreshed by the price job -
   // null until its first run.
   reference_rates: Record<string, number> | null;
+  // Where it was bought (Nordnet, Revolut, Coinbase, or any name typed in). Null when not given.
+  platform: string | null;
 };
 
 export type NewInvestment = {
@@ -33,9 +35,10 @@ export type NewInvestment = {
   purchase_date: string;
   current_price?: number;
   currency: CurrencyCode;
+  platform?: string | null;
 };
 
-export type InvestmentEdit = Partial<Pick<NewInvestment, "asset_type" | "asset_symbol" | "quantity" | "purchase_price" | "purchase_date" | "currency" | "current_price">>;
+export type InvestmentEdit = Partial<Pick<NewInvestment, "asset_type" | "asset_symbol" | "quantity" | "purchase_price" | "purchase_date" | "currency" | "current_price" | "platform">>;
 
 export async function listInvestments(): Promise<InvestmentRow[]> {
   const { data, error } = await supabase.from("investments").select("*").order("created_at", { ascending: true });

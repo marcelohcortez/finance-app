@@ -110,15 +110,22 @@ const formatTransactionDate = (iso: string) => new Date(iso).toLocaleDateString(
 // padding to 8 places.
 const formatCryptoQuantity = (value: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 }).format(value);
 
+// Coinbase crypto is always shown in this currency (not the display currency), per Marcelo.
+const COINBASE_CRYPTO_CURRENCY = "USD" as const;
+// Preset platforms offered in the investment form; "Other" reveals a free-text name.
+const PLATFORM_OPTIONS = ["Nordnet", "Revolut", "Coinbase"];
+const OTHER_PLATFORM = "Other";
+
 function AccountValue({ account }: { account: AccountRow }) {
   const { formatCurrency, currency } = useCurrencyFormatter();
   if (account.type !== "crypto") {
     return <strong className="account-value">{formatCurrency(account.current_balance)}</strong>;
   }
-  const hasRate = typeof account.reference_prices?.[currency] === "number";
+  // Coinbase crypto is always shown in USD, whatever the display currency is.
+  const hasRate = typeof account.reference_prices?.[COINBASE_CRYPTO_CURRENCY] === "number";
   return (
     <div className="account-value">
-      <strong>{hasRate ? formatCurrency(accountDisplayValue(account, currency)) : "Price pending"}</strong>
+      <strong>{hasRate ? formatMoney(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY) : "Price pending"}</strong>
       <span className="crypto-quantity">{formatCryptoQuantity(account.current_balance)} {account.currency}</span>
     </div>
   );
@@ -389,6 +396,7 @@ type InvestmentFormInput = {
   purchaseDate: string;
   purchaseTime: string;
   currency: CurrencyCode;
+  platform: string | null;
 };
 
 // Used for both adding and editing: pass `investment` to edit it (fields prefill, saving calls
@@ -413,11 +421,17 @@ function InvestmentModal({
   const [purchaseDate, setPurchaseDate] = useState(investment?.purchase_date.slice(0, 10) ?? "");
   const [purchaseTime, setPurchaseTime] = useState(storedTime === "00:00" ? "" : storedTime);
   const [investmentCurrency, setInvestmentCurrency] = useState<CurrencyCode>(investment?.currency ?? displayCurrency);
+  const storedPlatform = investment?.platform ?? "";
+  const [platformChoice, setPlatformChoice] = useState(
+    !storedPlatform ? "" : PLATFORM_OPTIONS.includes(storedPlatform) ? storedPlatform : OTHER_PLATFORM,
+  );
+  const [customPlatform, setCustomPlatform] = useState(storedPlatform && !PLATFORM_OPTIONS.includes(storedPlatform) ? storedPlatform : "");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!symbol.trim() || !quantity || Number(quantity) <= 0 || !purchasePrice || Number(purchasePrice) <= 0 || !purchaseDate) return;
-    onSave({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate, purchaseTime, currency: investmentCurrency });
+    const platform = platformChoice === OTHER_PLATFORM ? customPlatform.trim() : platformChoice;
+    onSave({ assetType, symbol: symbol.trim().toUpperCase(), quantity: Number(quantity), purchasePrice: Number(purchasePrice), purchaseDate, purchaseTime, currency: investmentCurrency, platform: platform || null });
   };
 
   return (
@@ -432,6 +446,8 @@ function InvestmentModal({
             <label>Price per unit, at purchase<input inputMode="decimal" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} placeholder="0.00" /></label>
           </div>
           <label>Currency<select value={investmentCurrency} onChange={(event) => setInvestmentCurrency(event.target.value as CurrencyCode)}>{CURRENCIES.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>
+          <label>Bought on<select value={platformChoice} onChange={(event) => setPlatformChoice(event.target.value)}><option value="">Not set</option>{PLATFORM_OPTIONS.map((name) => <option key={name} value={name}>{name}</option>)}<option value={OTHER_PLATFORM}>Other…</option></select></label>
+          {platformChoice === OTHER_PLATFORM && <label>Platform name<input value={customPlatform} onChange={(event) => setCustomPlatform(event.target.value)} placeholder="e.g. Avanza" /></label>}
           <div className="form-grid">
             <label>Purchase date<input type="date" value={purchaseDate} onChange={(event) => setPurchaseDate(event.target.value)} /></label>
             <label>Time (optional)<input type="time" value={purchaseTime} onChange={(event) => setPurchaseTime(event.target.value)} /></label>
@@ -937,7 +953,7 @@ function InvestmentsView({
       ) : (
         <div className="investment-detail-list">
           {cryptoAccounts.map((account) => {
-            const hasRate = typeof account.reference_prices?.[currency] === "number";
+            const hasRate = typeof account.reference_prices?.[COINBASE_CRYPTO_CURRENCY] === "number";
             return (
               <div className="investment-detail" key={account.id}>
                 <InvestmentBadge symbol={account.currency} type="crypto" />
@@ -946,7 +962,7 @@ function InvestmentsView({
                   <p>{formatCryptoQuantity(account.current_balance)} {account.currency} · Synced from Coinbase (read-only)</p>
                 </div>
                 <div className="investment-price">
-                  <strong>{hasRate ? formatCurrency(accountDisplayValue(account, currency), 0) : "Price pending"}</strong>
+                  <strong>{hasRate ? formatMoney(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY, 0) : "Price pending"}</strong>
                   <span>No cost basis tracked</span>
                 </div>
               </div>
@@ -966,7 +982,7 @@ function InvestmentsView({
                 <InvestmentBadge symbol={investment.asset_symbol} type={investment.asset_type} />
                 <div className="investment-main">
                   <div className="investment-name-row"><h3>{name}</h3></div>
-                  <p>{investment.quantity} {investment.asset_symbol} · Avg. {own(investment.purchase_price)}</p>
+                  <p>{investment.quantity} {investment.asset_symbol} · Avg. {own(investment.purchase_price)}{investment.platform ? ` · ${investment.platform}` : ""}</p>
                 </div>
                 <div className="investment-price">
                   <strong>{own(value, 0)}</strong>
@@ -1108,6 +1124,7 @@ export default function Home() {
         purchase_price: input.purchasePrice,
         purchase_date: purchaseTimestamp(input),
         currency: input.currency,
+        platform: input.platform,
         // Starts at the purchase price (0 gain) rather than the DB's default of 0, which would
         // render as an immediate, nonsensical -100% loss, until the price refresh below lands.
         current_price: input.purchasePrice,
@@ -1131,6 +1148,7 @@ export default function Home() {
         purchase_price: input.purchasePrice,
         purchase_date: purchaseTimestamp(input),
         currency: input.currency,
+        platform: input.platform,
         // The stored current price belongs to the old symbol/currency, so it would be wrong
         // (not just stale) after changing either - fall back to the purchase price until refreshed.
         ...(identityChanged ? { current_price: input.purchasePrice } : {}),
