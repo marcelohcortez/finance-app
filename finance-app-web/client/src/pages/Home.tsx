@@ -16,7 +16,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useAuth } from "@/contexts/AuthContext";
 import { useFinanceData } from "@/hooks/useFinanceData";
 import { useCurrencyFormatter } from "@/hooks/useCurrencyFormatter";
-import { CURRENCIES, formatMoney, type CurrencyCode } from "@/lib/currency";
+import { useMoneyVisibility } from "@/contexts/MoneyVisibilityContext";
+import { CURRENCIES, MONEY_MASK, type CurrencyCode } from "@/lib/currency";
 import {
   accountDisplayValue,
   BILL_CATEGORY_COLORS,
@@ -63,6 +64,8 @@ import {
   CreditCard,
   Database,
   Euro,
+  Eye,
+  EyeOff,
   Gauge,
   Landmark,
   LayoutDashboard,
@@ -117,7 +120,7 @@ const PLATFORM_OPTIONS = ["Nordnet", "Revolut", "Coinbase"];
 const OTHER_PLATFORM = "Other";
 
 function AccountValue({ account }: { account: AccountRow }) {
-  const { formatCurrency, currency } = useCurrencyFormatter();
+  const { formatCurrency, formatInCurrency } = useCurrencyFormatter();
   if (account.type !== "crypto") {
     return <strong className="account-value">{formatCurrency(account.current_balance)}</strong>;
   }
@@ -125,9 +128,21 @@ function AccountValue({ account }: { account: AccountRow }) {
   const hasRate = typeof account.reference_prices?.[COINBASE_CRYPTO_CURRENCY] === "number";
   return (
     <div className="account-value">
-      <strong>{hasRate ? formatMoney(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY) : "Price pending"}</strong>
+      <strong>{hasRate ? formatInCurrency(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY) : "Price pending"}</strong>
       <span className="crypto-quantity">{formatCryptoQuantity(account.current_balance)} {account.currency}</span>
     </div>
+  );
+}
+
+// Eye icon beside the dashboard total. Each press asks for the fingerprint (or password on the web)
+// before showing or hiding the amounts.
+function MoneyToggle() {
+  const { revealed, toggle } = useMoneyVisibility();
+  const label = revealed ? "Hide amounts" : "Show amounts";
+  return (
+    <button type="button" className="money-toggle" onClick={() => void toggle()} aria-pressed={revealed} aria-label={label} title={label}>
+      {revealed ? <EyeOff size={17} strokeWidth={1.9} /> : <Eye size={17} strokeWidth={1.9} />}
+    </button>
   );
 }
 
@@ -152,12 +167,13 @@ function TrendLine() {
 }
 
 function CashflowChart({ data }: { data: { month: string; income: number; spending: number }[] }) {
-  const { formatCompact, symbol } = useCurrencyFormatter();
+  const { formatCompact, symbol, revealed } = useCurrencyFormatter();
+  const axis = (text: string) => (revealed ? `${symbol}${text}` : MONEY_MASK);
   const maxValue = Math.max(1, ...data.flatMap((item) => [item.income, item.spending]));
   return (
     <div className="cashflow-chart" role="img" aria-label="Income and spending chart for the last six months">
       <div className="chart-y-axis">
-        <span>{symbol}4k</span><span>{symbol}3k</span><span>{symbol}2k</span><span>{symbol}1k</span><span>{symbol}0</span>
+        <span>{axis("4k")}</span><span>{axis("3k")}</span><span>{axis("2k")}</span><span>{axis("1k")}</span><span>{axis("0")}</span>
       </div>
       <div className="bars-area">
         <div className="chart-guides"><span /><span /><span /><span /><span /></div>
@@ -581,7 +597,7 @@ function Overview({
     <>
       <section className="portfolio-hero">
         <div className="hero-copy"><SectionEyebrow>{today} · {loadedAt ? `Data as of ${formatClock(loadedAt)}` : "Loading data"}</SectionEyebrow><h1>Your money,<br /><em>in better focus.</em></h1><p>One calm view across today’s cash flow and tomorrow’s plans.</p><div className="hero-actions"><button className="button primary" onClick={onOpenModal}><Plus size={16} /> Add entry</button><button className="text-button" onClick={() => onSelectSection("bills")}>Review monthly plan <ArrowUpRight size={15} /></button></div></div>
-        <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><strong>{formatCurrency(totalAssets, 0)}</strong><span className="gain-line"><span className={`gain-pill ${totalGain >= 0 ? "positive-text" : "negative-text"}`}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
+        <div className="portfolio-total"><span className="mono-label">TOTAL CAPITAL</span><div className="total-value"><strong>{formatCurrency(totalAssets, 0)}</strong><MoneyToggle /></div><span className="gain-line"><span className={`gain-pill ${totalGain >= 0 ? "positive-text" : "negative-text"}`}>{totalGain >= 0 ? "+" : "−"}{formatCurrency(Math.abs(totalGain), 0)}</span> all time <span className="tiny-up">↗</span></span><div className="hero-chart"><TrendLine /><div className="chart-range"><span>{cashflow[0]?.month}</span><span>Now</span></div></div></div>
       </section>
 
       <section className="metric-strip" aria-label="Net worth breakdown">
@@ -894,7 +910,7 @@ function InvestmentsView({
   onSynced: () => void;
 }) {
   const { session } = useAuth();
-  const { formatCurrency, currency } = useCurrencyFormatter();
+  const { formatCurrency, formatInCurrency, currency } = useCurrencyFormatter();
   // Crypto accounts (synced from Coinbase) are "an investment" too, same as a manually-tracked
   // stock/crypto position - they just don't carry a cost basis, so there's no gain/loss for them
   // specifically, only a current value that folds into the portfolio total.
@@ -962,7 +978,7 @@ function InvestmentsView({
                   <p>{formatCryptoQuantity(account.current_balance)} {account.currency} · Synced from Coinbase (read-only)</p>
                 </div>
                 <div className="investment-price">
-                  <strong>{hasRate ? formatMoney(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY, 0) : "Price pending"}</strong>
+                  <strong>{hasRate ? formatInCurrency(accountDisplayValue(account, COINBASE_CRYPTO_CURRENCY), COINBASE_CRYPTO_CURRENCY, 0) : "Price pending"}</strong>
                   <span>No cost basis tracked</span>
                 </div>
               </div>
@@ -973,7 +989,7 @@ function InvestmentsView({
             // that differs from the display currency.
             const value = investmentValue(investment);
             const gain = value - investmentCost(investment);
-            const own = (amount: number, decimals = 2) => formatMoney(amount, investment.currency, decimals);
+            const own = (amount: number, decimals = 2) => formatInCurrency(amount, investment.currency, decimals);
             const convertedNote = investment.currency !== currency ? " · ≈ " + formatCurrency(investmentValue(investment, currency), 0) : "";
             const name = ASSET_NAMES[investment.asset_symbol] ?? investment.asset_symbol;
             const gainPct = investment.purchase_price > 0 ? (gain / investmentCost(investment)) * 100 : 0;

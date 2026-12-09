@@ -62,3 +62,20 @@ export async function readSavedLogin(): Promise<SavedLogin | null> {
   const saved = await SecureStorage.get(KEY);
   return isSavedLogin(saved) ? saved : null;
 }
+
+// Asks the phone for the fingerprint to confirm an action (e.g. showing hidden amounts). Resolves
+// true only when the check passes; a cancel or a failed check resolves false.
+export async function confirmWithFingerprint(reason: string): Promise<boolean> {
+  try {
+    await BiometricAuth.authenticate({
+      reason,
+      cancelTitle: "Cancel",
+      allowDeviceCredential: false,
+      androidTitle: "Morrow",
+      androidSubtitle: "Use your fingerprint",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
