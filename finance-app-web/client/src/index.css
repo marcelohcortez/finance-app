@@ -144,7 +144,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .hero-copy .text-button:hover { color: var(--lime); }
 .portfolio-total { align-self: end; padding-left: 20px; border-left: 1px solid rgba(246,243,236,.18); }
 .portfolio-total .mono-label { color: rgba(246,243,236,.5); }
-.portfolio-total > strong { display: block; margin-top: 7px; color: var(--lime); font: 400 clamp(32px, 3vw, 43px)/1 "DM Serif Display", Georgia, serif; letter-spacing: -.05em; }
+.portfolio-total > .total-value { display: flex; align-items: center; gap: 12px; margin-top: 7px; }
+.portfolio-total > .total-value > strong { color: var(--lime); font: 400 clamp(32px, 3vw, 43px)/1 "DM Serif Display", Georgia, serif; letter-spacing: -.05em; }
+.money-toggle { flex: none; width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 7px; border: 1px solid rgba(246,243,236,.22); background: transparent; color: rgba(246,243,236,.7); transition: color .17s var(--ease-out), border-color .17s var(--ease-out), transform .17s var(--ease-out); }
+.money-toggle:hover { color: var(--lime); border-color: rgba(199,243,107,.5); transform: translateY(-1px); }
+.money-toggle:active { transform: scale(.97); }
 .gain-line { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: rgba(246,243,236,.57); font: 10px "IBM Plex Mono", monospace; }
 .gain-pill { padding: 4px 6px; border-radius: 4px; background: rgba(199,243,107,.15); color: var(--lime); }
 .tiny-up { color: var(--lime); }

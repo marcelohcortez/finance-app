@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { currencySymbol, formatMoney } from "./currency";
+import { currencySymbol, formatMoney, MONEY_MASK, maskIfHidden } from "./currency";
+
+describe("maskIfHidden", () => {
+  it("shows the real amount when revealed", () => {
+    expect(maskIfHidden(formatMoney(100, "USD", 0), true)).toBe("$100");
+  });
+
+  it("shows *** instead of the amount when hidden", () => {
+    expect(maskIfHidden(formatMoney(100, "USD", 0), false)).toBe(MONEY_MASK);
+    expect(MONEY_MASK).toBe("***");
+  });
+});
 
 describe("formatMoney", () => {
   it("formats SEK with Swedish formatting", () => {

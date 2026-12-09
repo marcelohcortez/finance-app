@@ -7,6 +7,7 @@ import { isNativeApp } from "@/lib/native";
 import ErrorBoundary from "./components/ErrorBoundary";
 import UpdateBanner from "./components/UpdateBanner";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { MoneyVisibilityProvider } from "./contexts/MoneyVisibilityContext";
 import { ProfileProvider } from "./contexts/ProfileContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
@@ -78,15 +79,17 @@ function App() {
       >
         <AuthProvider>
           <ProfileProvider>
-            <TooltipProvider>
-              <Toaster />
-              <UpdateBanner />
-              {/* Inside the phone app the pages are local files with no server to answer a path like
-                  /bills, so it routes with a hash (#/bills). The web version keeps normal paths. */}
-              <WouterRouter hook={isNativeApp() ? useHashLocation : undefined}>
-                <Router />
-              </WouterRouter>
-            </TooltipProvider>
+            <MoneyVisibilityProvider>
+              <TooltipProvider>
+                <Toaster />
+                <UpdateBanner />
+                {/* Inside the phone app the pages are local files with no server to answer a path like
+                    /bills, so it routes with a hash (#/bills). The web version keeps normal paths. */}
+                <WouterRouter hook={isNativeApp() ? useHashLocation : undefined}>
+                  <Router />
+                </WouterRouter>
+              </TooltipProvider>
+            </MoneyVisibilityProvider>
           </ProfileProvider>
         </AuthProvider>
       </ThemeProvider>

@@ -20,6 +20,12 @@ export const formatMoney = (value: number, currency: CurrencyCode, decimals = 2)
     maximumFractionDigits: decimals,
   }).format(value);
 
+// Shown in place of any amount while the user has hidden money values.
+export const MONEY_MASK = "***";
+
+// The one rule for hidden amounts: the real text when revealed, the mask otherwise.
+export const maskIfHidden = (text: string, revealed: boolean) => (revealed ? text : MONEY_MASK);
+
 export const currencySymbol = (currency: CurrencyCode) =>
   new Intl.NumberFormat(localeFor(currency), { style: "currency", currency, maximumFractionDigits: 0 })
     .formatToParts(0)
