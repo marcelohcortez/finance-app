@@ -168,6 +168,7 @@ const TOOLS = [
         purchase_date: { type: "string", description: "YYYY-MM-DD" },
         current_price: { type: "number", description: "Defaults to purchase_price" },
         currency: { type: "string", enum: ["SEK", "BRL", "EUR", "USD"], description: "Currency of purchase_price/current_price. Defaults to USD." },
+        platform: { type: "string", description: "Where it was bought, e.g. Nordnet, Revolut, Coinbase. Free text." },
       },
       required: ["asset_type", "asset_symbol", "quantity", "purchase_price", "purchase_date"],
     },
@@ -183,6 +184,7 @@ const TOOLS = [
         current_price: { type: "number" },
         purchase_price: { type: "number" },
         currency: { type: "string", enum: ["SEK", "BRL", "EUR", "USD"], description: "Currency of purchase_price/current_price" },
+        platform: { type: "string", description: "Where it was bought, e.g. Nordnet, Revolut, Coinbase. Empty string clears it." },
       },
       required: ["id"],
     },
@@ -474,6 +476,7 @@ async function callTool(userId: string, householdId: string, name: string, args:
           purchase_date: args.purchase_date,
           currency,
           current_price: typeof args.current_price === "number" ? args.current_price : purchasePrice,
+          platform: typeof args.platform === "string" && args.platform.trim() ? args.platform.trim() : null,
         })
         .select()
         .single();
@@ -487,6 +490,10 @@ async function callTool(userId: string, householdId: string, name: string, args:
       if (args.quantity !== undefined) patch.quantity = num(args.quantity, "quantity");
       if (args.purchase_price !== undefined) patch.purchase_price = num(args.purchase_price, "purchase_price");
       if (args.currency !== undefined) patch.currency = investmentCurrency(args.currency);
+      if (args.platform !== undefined) {
+        if (typeof args.platform !== "string") throw new ToolError("platform must be a string");
+        patch.platform = args.platform.trim() || null;
+      }
       if (args.current_price !== undefined) {
         patch.current_price = num(args.current_price, "current_price");
         patch.last_price_update = new Date().toISOString();
